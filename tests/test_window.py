@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import platform
 import plistlib
 import shlex
 import struct
@@ -18,6 +19,7 @@ from gpulab import cli, window
 def test_the_mac_app_starts_the_program(tmp_path):
     app = window.mac_app(tmp_path, "/some where/bin/it's gpulab-app")
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+    assert info["LSArchitecturePriority"] == [platform.machine()] and info["LSRequiresNativeExecution"]  # not Rosetta
     start = app / "Contents/MacOS" / info["CFBundleExecutable"]
     if os.name == "posix":
         assert start.stat().st_mode & 0o111

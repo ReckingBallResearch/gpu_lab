@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main]
   pull_request:
 
 permissions:
@@ -53,8 +53,16 @@ jobs:
       - name: Open it from its icon (Mac)
         if: runner.os == 'macOS'
         run: |
+          SECONDS=0
           open "$HOME/Applications/GPU Lab.app"
-          curl --silent --show-error --fail --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8710/api/state
+          for i in $(seq 40); do
+            if curl --silent --fail http://127.0.0.1:8710/api/state >/dev/null; then echo "Answered after $SECONDS s"; exit 0; fi
+            sleep 0.5
+          done
+          echo "No answer after $SECONDS s. What it was doing:"
+          ps -axo pid,etime,time,command | grep -i "[g]pulab" || echo "It isn't running"
+          for pid in $(pgrep -f gpulab-app); do vmmap -summary "$pid" | grep "Code Type"; sample "$pid" 2 -mayDie | head -80; done
+          exit 1
       - name: Open it from its icon (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

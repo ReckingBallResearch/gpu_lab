@@ -8,9 +8,11 @@ after stopping any test and putting the machines back as they were.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
+import platform
 import plistlib
 import shlex
 import shutil
@@ -114,12 +116,22 @@ def mac_app(folder: Path, program: str) -> Path:
     (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps({
         "CFBundleName": NAME, "CFBundleDisplayName": NAME, "CFBundleIdentifier": "com.reckingballresearch.gpulab",
         "CFBundleVersion": __version__, "CFBundleShortVersionString": __version__, "CFBundlePackageType": "APPL",
-        "CFBundleExecutable": "gpulab", "CFBundleIconFile": "icon", "NSHighResolutionCapable": True}))
+        "CFBundleExecutable": "gpulab", "CFBundleIconFile": "icon", "NSHighResolutionCapable": True,
+        # The app starts from a script, which names no chip, and macOS runs those as Intel programs through Rosetta unless
+        # told otherwise: slowly, or not at all where Rosetta isn't installed.
+        "LSArchitecturePriority": [platform.machine()], "LSRequiresNativeExecution": True}))
     (app / "Contents" / "Resources" / "icon.icns").write_bytes(_icns(icon()))
     start = app / "Contents" / "MacOS" / "gpulab"
     start.write_text(f"#!/bin/sh\nexec {shlex.quote(program)}\n", "utf-8")
     start.chmod(0o755)
     return app
+
+
+def _tell_mac(app: Path) -> None:
+    """macOS keeps what it knew of an app installed before, so it's told to read this one again. It works without, later."""
+    tool = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        subprocess.run([tool, "-f", str(app)], check=False, timeout=30, capture_output=True)
 
 
 def linux_entry(folder: Path, program: str) -> Path:
@@ -152,7 +164,9 @@ def install(home: Path) -> str:
     if not program:
         raise OSError("gpulab-app isn't installed beside gpulab. Install GPU Lab again, then try once more")
     if sys.platform == "darwin":
-        return f"{mac_app(Path.home() / 'Applications', program)}. Find it in Spotlight, or drag it to the Dock"
+        app = mac_app(Path.home() / "Applications", program)
+        _tell_mac(app)
+        return f"{app}. Find it in Spotlight, or drag it to the Dock"
     if os.name == "nt":
         windows_shortcuts(home, program)
         return "the Start menu and the Desktop"

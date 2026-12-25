@@ -8,8 +8,13 @@ figures won't tell you where that balance falls on *your* card, with *your* cont
 
 - **Fit** lays every build of a model on a card, before you download anything: what fits whole, what spills into system
   RAM, and what's too big.
-- **Test** puts builds through the same speed runs, exam and prompts, one after another, on any of your machines.
-- **Results** compares them question by question, and says when a difference is too small to call.
+- **Standardize** puts builds through the same speed runs, exam and prompts, one after another, on any of your machines:
+  the raw numbers.
+- **Benchmarks** asks them published tests, like MMLU-Pro and GSM8K, fetched when you want them.
+- **Custom** builds a prompt of your own step by step and puts it to several models at once.
+- **SydeBy** sends two models up the same ladder of prompts side by side, at the same moment when you have a card for each.
+  You judge the answers, blind if you like, and play them back at true speed.
+- **Results** compares runs question by question, and says when a difference is too small to call.
 
 It's an app with a window of its own. It runs on your computer, sends nothing anywhere, and works with
 [Basalt](https://github.com/jesdga95/basalt) or any server with OpenAI's chat API (llama.cpp, vLLM and others).
@@ -73,7 +78,7 @@ sign-in you already have, so `ssh user@that-machine` must work without asking fo
   machines. Say which file it is, or point the lab at Basalt's config file, and Fit and Results can tell them apart.
 - **Read the key from a file** is better than typing the key: it's read when needed and never saved.
 
-## What each test tells you
+## Standardize: what each test tells you
 
 | Test | What it does | Read it as |
 | --- | --- | --- |
@@ -93,9 +98,68 @@ model gets the same ones. Two runs are compared only where they differ, with
 The exam compares builds. It isn't a measure of how good a model is in general, and the numbers mean nothing beside
 another benchmark's.
 
+## Benchmarks
+
+Ten to begin with: MMLU-Pro, MMLU, GSM8K, AIME 2026, ARC-Challenge, BIG-Bench Hard, HellaSwag, CommonsenseQA, TruthfulQA and
+IFEval. Each shows its source and its license. **Use another dataset** adds any other from
+[Hugging Face](https://huggingface.co/datasets) that has a question column and an answer column.
+
+- The questions are fetched once and kept in `~/.gpulab/benchmarks`. The same ones are asked every time, and a longer run
+  starts with the shorter one's.
+- **Compare your models with each other, not with a leaderboard.** The lab asks a sample, in its own words, without worked
+  examples. Models may also have seen a published test in training.
+- They're marked by what the answer ends on, never by running anything. Coding and agent benchmarks need a sealed place to run
+  what a model writes, so [they aren't here yet](docs/roadmap.md).
+
+## Custom
+
+Five steps: what it's for, who the model should be, the task and any text to work from, the shape of the answer, and what a
+good answer must have (a word, a number, valid JSON, under so many words, a tool used). It shows exactly what will be sent.
+The answers come back beside each other. Keep the prompt to use again, or put it in a SydeBy ladder.
+
+## SydeBy
+
+Pick two models and a ladder: one of the lab's four (reasoning, writing, everyday work, code), or your own of up to 12 prompts.
+Six to ten, easiest first, show where two models part.
+
+- **Names covered.** The sides are shuffled on every prompt, and names and speeds stay hidden until you ask for them. After
+  that the votes are closed.
+- **Names showing.** Both answers appear as they're written.
+- **The tally** says how often a split like yours would come up if the two were equally good, and "Too close to call" when
+  that's often. With eight prompts, only eight to nothing is a win. Seven to one could be luck.
+- **Play it back** at true speed or faster, one prompt or all of them. **Fill the window** leaves only the match, for a
+  screen recording. **Save it as a page** makes one file that plays anywhere, offline, without your machines' names.
+
+### Both at the same moment
+
+Two models on two machines are always asked together. On one machine it needs a card for each, and a server that keeps two
+loaded. In Basalt that is `max-loaded-models`, and a card of its own for each model
+([Basalt's documentation](https://github.com/jesdga95/basalt/blob/main/docs/configuration/models.md)):
+
+```json
+{
+  "version": 2,
+  "models": [
+    { "alias": "first", "model": "first.basalt", "gpu": "0" },
+    { "alias": "second", "model": "second.basalt", "gpu": "1" }
+  ],
+  "server": { "max-loaded-models": 2 }
+}
+```
+
+Otherwise they take turns, and the match says so. The answers are as good a comparison either way. For speed, turns are fairer
+when a model spills into system RAM: at the same moment, both would be sharing it.
+
+## Voices: how would another model play your assistant?
+
+A voice is a file with an assistant's own instructions, its tools, and some questions for it. Custom and SydeBy can ask any
+model to be that assistant, so you can hear what changes with the model. The tools are never run: a model that calls one gets
+the stand-in result the file gives. [The example](gpulab/data/voice-example.json) is a made-up guesthouse's. Bring yours in with
+**Bring in a voice**. Its instructions stay on this computer, and are left out of everything you save or share.
+
 ## How far to trust Fit
 
-Fit is an estimate, and Test is the check on it. The sizes come from each file's own header. What a model needs beyond its
+Fit is an estimate, and Standardize is the check on it. The sizes come from each file's own header. What a model needs beyond its
 file (context, drafting, working memory) follows Basalt's documentation, with a margin. Loss (KLD) and "same next word" are
 the figures published in [Basalt's docs](https://github.com/jesdga95/basalt/tree/main/docs), not the lab's own. Each family
 in the app links to its sources.
@@ -108,10 +172,13 @@ gpulab inspect florian862-art/Qwen4-35B-A3B-STQ-Basalt --card 12
 
 ## Your data
 
-- Everything is in `~/.gpulab`: `machines.json` (readable only by you, since it can hold a key) and `lab.db` (the runs).
-- The app goes to the internet only when you ask it to look inside a Hugging Face repository.
-- A saved run holds the results, the model and the cards' names. It leaves out your machines' names and your notes, so it
-  can be shared. Someone else can open it with **Bring in someone's run**.
+- Everything is in `~/.gpulab`: `machines.json` (readable only by you, since it can hold a key) `lab.db` (runs, matches,
+  prompts, ladders and voices), and `benchmarks` (questions you've fetched).
+- The app goes to the internet only when you ask it to: to look inside a Hugging Face repository, or to fetch a benchmark's
+  questions. It sends the repository's name and nothing else.
+- A saved run holds the results, the model and the cards' names. It leaves out your machines' names, your notes, your own
+  prompts and voices, and what the models wrote, so it can be shared. A match saved as a page does have its prompts and
+  answers: that's what it's for. Someone else can open it with **Bring in someone's run**.
 - The server listens on this computer only. To reach it from another, `gpulab serve --host` needs a token file.
 
 ## Build on it
@@ -127,7 +194,7 @@ git clone https://github.com/ReckingBallResearch/gpu_lab && cd gpu_lab && uv ven
 .venv/bin/pytest
 ```
 
-## Licence
+## License
 
 None has been chosen yet, so [the usual copyright rules apply](https://choosealicense.com/no-permission/): you can read
 the code here, but not reuse it. Other people's work inside it is listed in [NOTICE.md](NOTICE.md).

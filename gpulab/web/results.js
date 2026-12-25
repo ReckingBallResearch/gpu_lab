@@ -1,5 +1,7 @@
 // Results: the runs kept, and any of them side by side. One run at a time is in maroon; the rest stay grey behind it.
-import { api, ask, attempt, el, gb, hint, hideHint, key, many, svg, toast, tokens, when, whole } from "/web/ui.js";
+import { api, ask, attempt, choices, el, fill, gb, hint, hideHint, key, many, readFile, svg, toast, tokens, when, whole } from "/web/ui.js";
+import { answersOf } from "/web/custom.js";
+import { oneIn, prose } from "/web/replay.js";
 
 const KINDS = [["conversation", "Conversation"], ["code", "Code"], ["story", "Story"]];
 const GREY = "#838A8C", MAROON = "#95232D", INK = "#1C1617";
@@ -80,17 +82,18 @@ function tradeChart(list, W) {  // what's given up for speed
   return chart("Right answers against speed", `Up and to the right is better.${from ? ` The scale starts at ${from}%.` : ""}`, W, H, body);
 }
 
-function oneIn(p) { return p < 0.0001 ? "less than 1 in 10,000" : p < 0.1 ? `about 1 in ${whole(1 / p)}` : `${Math.round(p * 100)} in 100`; }
 function verdicts() {
   const [base, ...others] = data.runs;
   if (!others.length) return el("p", { class: "answer" }, "Tick another run to compare it with this one.");
   return el("div", { class: "verdicts" }, others.map((r, i) => {
     const a = data.against[i], e = a.exam, d = a.drift, words = [];
-    const head = !e ? "No shared exam" : e.verdict === "close" ? "Too close to call" : e.verdict === "worse" ? "Worse" : "Better";
+    const sets = Object.values(a.benchmarks || {}), told = sets.filter((x) => x.verdict !== "close");
+    const head = !e && sets.length ? (told.length ? (told.every((x) => x.verdict === told[0].verdict) ? (told[0].verdict === "worse" ? "Worse" : "Better") : "Mixed") : "Too close to call") : !e ? "No shared exam" : e.verdict === "close" ? "Too close to call" : e.verdict === "worse" ? "Worse" : "Better";
     if (e) {
-      const luck = `If the two were equally good, a split like that would come up ${oneIn(e.chance)} times.`;
+      const luck = `If the two were equally good, a split like that would come up ${oneIn(e.chance)}.`;
       words.push(`${e.right} of ${e.shared} right, against ${e.reference}. ${e.lost} went wrong that ${label(base)} got, and ${e.won} went right that it missed. ${e.lost + e.won ? luck : ""} ${e.verdict === "close" && e.shared < 360 ? "A longer exam could tell them apart." : ""}`);
     }
+    for (const x of Object.values(a.benchmarks || {})) words.push(`${x.name}: ${x.right} of ${x.shared} right, against ${x.reference}, ${x.verdict === "close" ? "too close to call" : x.verdict}.`);
     if (d) words.push(`Its answers stay word for word the same for ${whole(d.until)} ${d.unit} in the middle case; ${d.whole} of ${d.answers} never part.`);
     if (a.faster) words.push(a.faster >= 1 ? `Writes ${a.faster.toFixed(2)} times as fast.` : `Writes at ${Math.round(a.faster * 100)}% of the speed.`);
     return el("div", { class: "verdict" }, el("div", null, el("b", null, label(r)), el("div", { class: "big" }, head)), el("p", null, words.join(" ")), key("Highlight", () => aim(r.id), { "aria-pressed": String(focus === r.id) }));
@@ -101,7 +104,8 @@ function figures(list) {  // every figure, for reading and copying
   const mem = (r) => ((r.memory || {}).cards || []).map((c) => (c.peak != null ? c.peak.toFixed(1) : null)).filter(Boolean).join(" + ");
   const rows = [["Build", (r) => r.file || "Not said"], ["Card", cardsOf], ["Engine", (r) => [r.engine, r.kv && `context kept as ${r.kv}`].filter(Boolean).join(", ")], ["Context", (r) => (r.context ? tokens(r.context) : "")],
     ...KINDS.map(([k, t]) => [`${t}, tokens a second`, (r) => whole(mid((((r.results.speed || {}).kinds || {})[k] || {}).write))]), ["Reading, tokens a second", (r) => whole((r.headlines.speed || {}).read)], ["First word", (r) => { const s = (r.headlines.speed || {}).first_s; return s == null ? "" : `${s.toFixed(2)} s`; }],
-    ["Exam", (r) => { const h = r.headlines.exam; return h ? `${h.right} of ${h.asked}${h.cut ? `, ${h.cut} cut short` : ""}` : ""; }], ["Recall", (r) => { const h = r.headlines.recall; return h ? `${h.found} of ${h.asked}` : ""; }], ["Tool calls", (r) => { const h = r.headlines.tools; return h ? `${h.right} of ${h.asked}` : ""; }],
+    ["Exam", (r) => { const h = r.headlines.exam; return h ? `${h.right} of ${h.asked}${h.cut ? `, ${h.cut} cut short` : ""}` : ""; }], ...[...new Map(list.flatMap((r) => Object.entries(r.headlines.benchmarks || {}).map(([id, b]) => [id, b.name])))].map(([id, name]) => [name, (r) => { const b = (r.headlines.benchmarks || {})[id]; return b ? `${b.right} of ${b.asked}${b.cut ? `, ${b.cut} cut short` : ""}` : ""; }]),
+    ["Your checks", (r) => { const c = r.headlines.custom; return c && c.asked ? `${c.passed} of ${c.asked}` : ""; }], ["Recall", (r) => { const h = r.headlines.recall; return h ? `${h.found} of ${h.asked}` : ""; }], ["Tool calls", (r) => { const h = r.headlines.tools; return h ? `${h.right} of ${h.asked}` : ""; }],
     ["Several at once, best tokens a second", (r) => whole((r.headlines.together || {}).best)], ["Card memory at its peak, GB", mem], ["Experts in system RAM, GB", (r) => { const v = (r.memory || {}).ram_experts; return v == null ? "" : v.toFixed(1); }], ["Power while working", (r) => { const w = ((r.memory || {}).cards || []).reduce((n, c) => n + (c.watts || 0), 0); return w ? `${whole(w)} W` : ""; }], ["Time to load", (r) => (r.load_s ? `${whole(r.load_s)} s` : "")], ["Thinking", (r) => (r.options || {}).thinking || ""],
     ["Went wrong", (r) => Object.entries(r.results).filter(([, v]) => v.problem).map(([k, v]) => `${k}: ${v.problem}`).join("; ") || r.problem || ""]].filter(([, f]) => list.some((r) => f(r)));
   return el("div", { class: "scroll" }, el("table", null, el("thead", null, el("tr", null, el("th", null, ""), list.map((r, i) => el("th", { scope: "col" }, el("b", { style: { color: INK } }, label(r)), i === 0 && list.length > 1 ? el("small", null, "The others are measured from this") : null)))),
@@ -111,8 +115,26 @@ function figures(list) {  // every figure, for reading and copying
 function side() {
   if (!data) return null;
   const list = data.runs, W = Math.max(300, Math.min(680, (root.clientWidth - 80 - 56) / (root.clientWidth > 1080 ? 2 : 1)));
+  const charts = [tradeChart(list, W), kindsChart(list, W), contextChart(list, W)].filter(Boolean);
   return [el("section", { style: { display: "grid", gap: "16px" } }, el("h2", null, list.length > 1 ? `Measured from ${label(list[0])}` : label(list[0])), list.some((r) => r.simulated) ? el("p", null, el("span", { class: "tag" }, "Simulated"), " Invented numbers from a pretend machine.") : null, verdicts()),
-    el("div", { class: "charts" }, tradeChart(list, W), kindsChart(list, W), contextChart(list, W)), figures(list)];
+    charts.length ? el("div", { class: "charts" }, charts) : null, answersOf(list), figures(list), everyAnswer(list)];
+}
+
+// ---------- every answer: what they were asked and what each said ----------
+let reading = "", only = "differ", read = null;
+function answerList(box, list) {
+  const rows = read.filter((r) => only === "all" || (only === "differ" ? r.differ : !r.right && !r.differ));
+  const several = list.length > 1, shown = rows.slice(0, 60);
+  fill(box, choices("Show", [...(several ? [["Where they differ", "differ"]] : []), [several ? "All got wrong" : "Wrong", "wrong"], ["All", "all"]], only, (v) => { only = v; answerList(box, list); }), el("p", { class: "soft" }, rows.length > shown.length ? `The first ${shown.length} of ${whole(rows.length)}.` : `${many(rows.length, "question")}.`),
+    shown.length ? el("ul", { class: "qa" }, shown.map((r) => el("li", null, el("details", { on: { toggle: (e) => { if (e.target.open && !e.target.dataset.on) { e.target.dataset.on = "1"; e.target.append(el("div", { class: "stack" }, el("pre", null, r.prompt || "Its question isn’t on this computer."), r.want ? el("p", null, el("b", null, "Right answer: "), r.want) : null, el("div", { class: "sheets" }, r.answers.map((a, i) => el("article", { class: "sheet" }, el("h3", { class: "wrap" }, label(list[i])), a ? [el("p", null, el("i", { class: `lamp ${a.right ? "on" : "bad"}` }), a.right ? " Right" : " Wrong", a.cut ? ", cut off: it ran out of room" : ""), el("div", { class: "words" }, a.text ? prose(a.text) : el("p", { class: "soft" }, a.said || "Its words weren’t kept."))] : el("p", { class: "soft" }, "Not asked")))))); } } } },
+      el("summary", null, el("span", { class: "marks" }, r.answers.map((a) => el("i", { class: `lamp ${a ? (a.right ? "on" : "bad") : ""}` }))), el("span", { class: "wrap" }, (r.prompt || r.id).replace(/\s+/g, " ").slice(0, 150))))))) : el("p", { class: "answer" }, only === "differ" ? "They got the same ones right and wrong." : "None."));
+}
+function everyAnswer(list) {
+  if (!data.answers || !data.answers.length) return null;
+  if (!data.answers.some((a) => a.id === reading)) reading = data.answers[0].id; if (list.length < 2 && only === "differ") only = "wrong";
+  const box = el("div", { class: "stack" }), ids = list.map((r) => r.id), get = async () => { const got = await attempt(null, () => api(`/api/answers?ids=${ids}&of=${encodeURIComponent(reading)}`)); if (got && data && String(data.runs.map((r) => r.id)) === String(ids)) { read = got.answers; answerList(box, list); } };
+  const node = el("details", { class: "every", on: { toggle: (e) => { if (e.target.open) get(); } } }, el("summary", null, "Read the answers"), el("div", { class: "stack" }, data.answers.length > 1 ? choices("From", data.answers.map((a) => [a.name, a.id]), reading, (v) => { reading = v; get(); }) : null, box));
+  return node;
 }
 
 async function pick(id) {
@@ -125,12 +147,13 @@ async function compare() {
   draw();
 }
 
+const right = (r) => [r.headlines.exam ? [`${r.headlines.exam.pct}%`, `of ${r.headlines.exam.asked}, exam`] : null, ...Object.values(r.headlines.benchmarks || {}).map((b) => [`${b.pct}%`, `of ${b.asked}, ${b.name}`]), r.headlines.custom ? [r.headlines.custom.asked ? `${r.headlines.custom.passed} of ${r.headlines.custom.asked}` : "", `${r.headlines.custom.name}`] : null].filter(Boolean);
 function kept() {
   if (!runs.length) return el("p", { class: "answer" }, "Nothing here yet. Runs show up as tests finish, and you can bring in someone else’s.");
-  return el("div", { class: "scroll" }, el("table", null, el("thead", null, el("tr", null, ["", "Model", "Card", "Exam", "Tokens a second", "When", ""].map((t, i) => el("th", { class: i === 3 || i === 4 ? "n" : "" }, t)))),
+  return el("div", { class: "scroll" }, el("table", null, el("thead", null, el("tr", null, ["", "Model", "Card", "Right", "Tokens a second", "When", ""].map((t, i) => el("th", { class: i === 3 || i === 4 ? "n" : "" }, t)))),
     el("tbody", null, runs.map((r) => el("tr", null, el("td", null, el("input", { type: "checkbox", checked: picked.includes(r.id), "aria-label": `Compare ${r.model}, run ${r.id}`, on: { change: () => pick(r.id) } })),
       el("th", { scope: "row", class: "wrap" }, r.model, " ", r.simulated ? el("span", { class: "tag" }, "Simulated") : null, r.origin ? el("span", { class: "tag" }, "Brought in") : null, el("small", null, [quant(r), r.status === "done" ? "" : r.status === "running" ? "running now" : r.status, r.note].filter(Boolean).join(", "))),
-      el("td", null, cardsOf(r), el("small", null, r.origin ? "" : r.machine)), el("td", { class: "n" }, r.headlines.exam ? `${r.headlines.exam.pct}%` : "", r.headlines.exam ? el("small", null, `of ${r.headlines.exam.asked}`) : null), el("td", { class: "n" }, whole((r.headlines.speed || {}).write)), el("td", null, when(r.at)),
+      el("td", null, cardsOf(r), el("small", null, r.origin ? "" : r.machine)), el("td", { class: "n" }, right(r).map(([pct, of]) => el("div", null, pct, el("small", null, of)))), el("td", { class: "n" }, whole((r.headlines.speed || {}).write)), el("td", null, when(r.at)),
       el("td", null, el("div", { class: "keys" }, key("Note", () => note(r)), key("Delete", (e) => remove(e, r), { disabled: r.status === "running" }))))))));
 }
 async function note(r) { const said = await ask(`A note for ${r.model}, run ${r.id}. It stays here: exports leave it out.`, "Save note", r.note); if (said != null) { await attempt(null, () => api(`/api/runs/${r.id}`, { note: said })); load(); } }
@@ -138,11 +161,11 @@ async function remove(e, r) { if (!await ask(`Delete run ${r.id}, ${r.model}? It
 
 function draw() {
   if (!root) return;
-  const file = el("input", { type: "file", accept: ".json,application/json", hidden: true, on: { change: async () => { const f = file.files[0]; if (!f) return; await attempt(null, async () => { let raw; try { raw = JSON.parse(await f.text()); } catch { throw new Error("That file isn’t a GPU Lab export"); } const got = await api("/api/import", { runs: Array.isArray(raw) ? raw : [raw] }); toast(`Brought in ${many(got.added, "run")}`); }); load(); } } });
+  const bring = () => readFile(".json,application/json", async (raw) => { const got = await api("/api/import", { runs: Array.isArray(raw) ? raw : [raw] }); toast(`Brought in ${many(got.added, "run")}`); load(); });
   const which = picked.length ? `&ids=${picked}` : "", saves = [["JSON", "json"], ["Spreadsheet", "csv"], ["Markdown", "md"]];
   root.replaceChildren(...[side() || (runs.length ? el("p", { class: "answer" }, "Tick runs to compare them. The first one ticked is what the others are measured from.") : null),
-    el("section", { style: { display: "grid", gap: "16px" } }, el("h2", null, "Every run"), kept(), el("div", { class: "keys" }, runs.length ? el("span", { style: { "margin-right": "8px" } }, picked.length ? `Save ${many(picked.length, "ticked run")} as` : "Save every run as") : null, runs.length ? saves.map(([t, k]) => key(t, () => { location.href = `/api/export?as=${k}${which}`; })) : null, key("Bring in someone’s run", () => file.click()), file),
-      runs.length ? el("p", { class: "soft" }, "A saved run has the results and the cards’ names. It leaves out your machines’ names and your notes.") : null)].flat().filter(Boolean));
+    el("section", { style: { display: "grid", gap: "16px" } }, el("h2", null, "Every run"), kept(), el("div", { class: "keys" }, runs.length ? el("span", { style: { "margin-right": "8px" } }, picked.length ? `Save ${many(picked.length, "ticked run")} as` : "Save every run as") : null, runs.length ? saves.map(([t, k]) => key(t, () => { location.href = `/api/export?as=${k}${which}`; })) : null, key("Bring in someone’s run", bring)),
+      runs.length ? el("p", { class: "soft" }, "A saved run has the results and the cards’ names. It leaves out your machines’ names, your notes, your own prompts and what the models wrote.") : null)].flat().filter(Boolean));
 }
 async function load() { const got = await attempt(null, () => api("/api/runs")); if (got) { runs = got.runs; count = runs.length; } draw(); }
 

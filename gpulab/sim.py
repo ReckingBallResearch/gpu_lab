@@ -18,6 +18,7 @@ from importlib.resources import files as package
 from aiohttp import web
 
 from . import custom, fit, sydeby
+from .checks import passed
 from .trials import drift, exam, tools
 
 VOCAB = ("the light of a long day falls on stone and water while people work talk and carry what they need home again "
@@ -32,8 +33,13 @@ def _draw(*what) -> float:
 def _samples() -> dict[str, dict]:
     """What it answers to the built-in ladders and the example voice, by the words it's sent."""
     kept = json.loads(package("gpulab").joinpath("data/samples.json").read_text("utf-8"))["samples"]
-    asked = {r["name"]: custom.messages(r)[-1]["content"] for one in sydeby.built_in() for r in one["rungs"]}
-    return {s.get("say") or asked[s["name"]]: s for s in kept}
+    rungs = {r["name"]: r for one in sydeby.built_in() for r in one["rungs"]}
+    out = {}
+    for s in kept:
+        r = rungs.get(s["name"])  # when both answers pass, which one it gives is no better or worse
+        even = bool(r) and all(passed(c, s["texts"][1]) for c in r["checks"])
+        out[s.get("say") or custom.messages(r)[-1]["content"]] = s | {"even": even}
+    return out
 
 
 class Sim:
@@ -86,6 +92,8 @@ class Sim:
             calls = [c.strip() for c in (known.get("call") or "").split(",") if c.strip() in names]
             if calls and body["messages"][-1]["role"] == "user":
                 return "", [{"name": c, "arguments": "{}"} for c in calls], "tool_calls"
+            if known["even"]:
+                return known["texts"][list(self.files).index(model) % 2], [], "stop"
             return known["texts"][_draw("sample", model, words, body.get("seed")) * (0.6 + 0.5 * known["level"]) > skill * 0.62], [], "stop"
         fetched = self.find(words)
         if fetched:
@@ -166,7 +174,8 @@ class Sim:
         card = self.own.get(body["model"], 0)
         self.on[card] = body["model"]  # as Basalt does: a request for another model swaps to it
         text, calls, finish = self.reply(body)
-        words = str(body["messages"][-1]["content"])
+        words = next(str(m["content"]) for m in reversed(body["messages"]) if m["role"] == "user")
+        pace = 1.0 if self.pace > 0.1 and any(text in s["texts"] for s in self.samples.values()) else self.pace  # a match, in true time
         prompt_tokens = max(8, int(len(words) / 5.1))
         tokens = re.findall(r"\s*\S{1,5}", text)
         write, read = self.rates(body["model"], words, prompt_tokens)
@@ -180,14 +189,14 @@ class Sim:
             await response.write(f"data: {json.dumps({'choices': [choice], **more})}\n\n".encode())
 
         try:
-            await asyncio.sleep(self.pace * (0.03 + prompt_tokens / read))
+            await asyncio.sleep(pace * (0.03 + prompt_tokens / read))
             step = 20 if len(tokens) > 600 or not self.pace else 6
             for i in range(0, len(tokens), step):
                 part = tokens[i:i + step]
                 kept = {"choice": {"logprobs": {"content": [{"token": t, "logprob": -0.1} for t in part]}}} \
                     if body.get("logprobs") else {}
                 await send({"content": "".join(part)}, **kept)
-                await asyncio.sleep(self.pace * len(part) / write)
+                await asyncio.sleep(pace * len(part) / write)
             if calls:
                 await send({"tool_calls": [{"index": i, "id": f"c{i}", "type": "function", "function": c}
                                            for i, c in enumerate(calls)]})

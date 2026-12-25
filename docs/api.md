@@ -11,7 +11,7 @@ running. Send and receive JSON. An error is `{"error": "what went wrong, in word
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/state` | `machines` (each with `now`: its models, cards and whether it answers), `job`, `busy`, and the `tests` there are |
+| `GET /api/state` | `machines` (each with `now`: its models, cards and whether it answers), `job`, `busy`, `fetching` (benchmarks on their way: how many of how many), and the `tests` there are |
 | `GET /api/events` | The same, as server-sent events, whenever it changes |
 
 ## Machines
@@ -45,11 +45,75 @@ A build's `fit.verdict` is `fits`, `spills` (runs, with that many GiB of experts
 }
 ```
 
-`tests` are `speed`, `exam`, `drift`, `recall`, `tools` and `together`. `size` is `quick`, `standard` or `long` (60, 150 or
+`tests` are `speed`, `exam`, `drift`, `recall`, `tools` and `together`, and `benchmarks` and `custom`, below. `size` is `quick`, `standard` or `long` (60, 150 or
 360 questions). `thinking` is `off`, `as it comes`, `low` or `high`. `reps` is how often each timing is taken, 1 to 10.
 Progress is in `job`, by `GET /api/state` or `/api/events`.
 
-`POST /api/bench/stop` stops, and answers once the machines have their own models back.
+- With `benchmarks`, `options.benchmarks` is `[{"id": "gsm8k", "count": 100}]`. The questions must have been fetched.
+- With `custom`, `options.custom` is a prompt, as below.
+
+One job runs at a time, a SydeBy match included. `POST /api/bench/stop` stops it, and answers once the machines have their own models back.
+
+## Benchmarks
+
+| Request | Does |
+| --- | --- |
+| `GET /api/benchmarks` | Each one: its source, license, how many questions there are and how many are here |
+| `POST /api/benchmarks/{id}/fetch` | `{"count": 100}`: brings that many here, up to 1,000 |
+| `POST /api/benchmarks/look` | `{"dataset": "openai/gsm8k"}`: a Hugging Face dataset's parts, columns and first row, with a guess at which is which |
+| `POST /api/benchmarks` | Adds one: `dataset`, `config`, `split`, `question`, `answer`, `choices` (columns), `how` (`letter`, `number`, `exact` or `has`), `name` |
+| `DELETE /api/benchmarks/{id}` | Forgets one you added |
+
+## Prompts, ladders and voices
+
+A prompt is `{"task": "...", "role": "", "source": "", "shape": "", "name": "", "checks": [{"kind": "most", "value": 60}]}`.
+Only `task` is needed. A custom test adds `tries` (1 to 10), `thinking`, `temperature`, `room` (tokens to answer in) and `voice`
+(a kept voice's number). Checks:
+
+| `kind` | Passes when the answer |
+| --- | --- |
+| `has`, `lacks` | has the text, or has no word that starts with it. Capitals don't matter |
+| `any` | has one of several, with commas between |
+| `exact`, `number`, `letter` | is that text, ends on that number, or picks that letter. After `ANSWER:` if it says so |
+| `json` | is JSON whose objects have these keys, with commas between |
+| `least`, `most`, `sentences` | has at least, or at most, that many words; or at most that many sentences |
+| `calls`, `alone` | used one of these tools, or none |
+
+| Request | Does |
+| --- | --- |
+| `GET`, `POST /api/custom`, `DELETE /api/custom/{id}` | The prompts you keep. Send an `id` to change one |
+| `POST /api/custom/preview` | What would be sent, word for word |
+| `GET`, `POST /api/ladders`, `DELETE /api/ladders/{id}` | The lab's (`built`), yours (`saved`) and the voices' own. A ladder is `{"name": "...", "rungs": [a prompt, ...]}`, up to 12 |
+| `GET /api/ladders/{id}/file` | One, as a file |
+| `GET`, `POST /api/voices`, `DELETE /api/voices/{id}` | Voices, in brief. Post the file itself; the same name is replaced |
+
+A voice's file is `{"format": "gpulab-voice/1", "name": "...", "system": "..."}`, with, if you like, `note` (put before everything
+that's said), `tools` (as the chat API takes them), `results` (what each tool says, by name) and `questions`
+(`name`, `say`, `checks`). [An example](../gpulab/data/voice-example.json).
+
+## SydeBy
+
+`POST /api/sydeby/start` starts a match, and answers with the job; `job.match` is its number:
+
+```json
+{
+  "sides": [{"machine": "da812e79", "model": "one"}, {"machine": "da812e79", "model": "two"}],
+  "ladder": {"name": "Mine", "rungs": [{"task": "Say hello"}]},
+  "options": {"blind": true, "thinking": "off", "temperature": 0, "room": 1500, "voice": null}
+}
+```
+
+| Request | Does |
+| --- | --- |
+| `GET /api/sydeby` | Every match, in brief |
+| `GET /api/sydeby/{id}` | One, with its answers. Until a blind one is revealed: no names beside the answers, and no speeds |
+| `POST /api/sydeby/{id}/vote` | `{"rung": 0, "pick": "left"}`: `left`, `right`, `tie`, `neither` or `null` |
+| `POST /api/sydeby/{id}/reveal` | Shows who's who, and closes the votes of a blind match |
+| `GET /api/sydeby/{id}/page` | It as one page that plays offline |
+| `DELETE /api/sydeby/{id}` | Deletes it |
+
+`mode` is `together` (asked at the same moment) or `turns`. An answer's `beat` is how it grew: pairs of milliseconds and
+characters.
 
 ## Results
 
@@ -60,6 +124,7 @@ Progress is in `job`, by `GET /api/state` or `/api/events`.
 | `POST /api/runs/{id}` | `{"note": "..."}` |
 | `DELETE /api/runs/{id}` | Deletes it |
 | `GET /api/compare?ids=3,4,5` | Up to eight runs, the rest measured from the first |
+| `GET /api/answers?ids=3,4&of=exam` | One test's questions with what each run said, the ones they differ on first. `of` is `exam` or a benchmark's id |
 | `GET /api/export?as=json&ids=3,4` | `json`, `csv` or `md`. Without `ids`, every run |
 | `POST /api/import` | `{"runs": [...]}`, with the list from a `json` export |
 

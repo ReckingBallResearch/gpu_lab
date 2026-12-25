@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import json
 import random
+import re
 import statistics
 from importlib.resources import files
 
@@ -151,13 +152,13 @@ def page(match: dict) -> str:
         r.pop("role")
     web = files("gpulab").joinpath("web")
 
-    def read(name: str) -> str:
-        return web.joinpath(name).read_text("utf-8")
+    def read(*names: str) -> str:
+        return "\n".join(web.joinpath(n).read_text("utf-8") for n in names)
     font = base64.b64encode(web.joinpath("fonts/archivo.woff2").read_bytes()).decode()
     data = json.dumps(seen).replace("<", "\\u003c")
-    style = read("replay.css").replace("/web/fonts/archivo.woff2", f"data:font/woff2;base64,{font}")
-    script = read("replay.js").replace("export function", "function")
+    style = read("lab.css", "replay.css").replace("/web/fonts/archivo.woff2", f"data:font/woff2;base64,{font}")
+    script = re.sub(r"^import .*\n|^export (?=\w)", "", read("ui.js", "replay.js"), flags=re.MULTILINE)
     return ("<!doctype html>\n<html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
             "<title>SydeBy match, GPU Lab</title>\n"
-            f"<style>{style}</style>\n<body class=\"alone\"><main id=\"replay\"></main>\n<script>{script}\n"
-            f"replay(document.getElementById(\"replay\"), {data});</script></body></html>\n")
+            f"<style>{style}</style>\n<body class=\"alone\"><main><div id=\"match\"></div></main>\n<script type=\"module\">{script}\n"
+            f"replay(document.getElementById(\"match\"), {data});</script></body></html>\n")

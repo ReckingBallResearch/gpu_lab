@@ -90,7 +90,8 @@ def passed(one: dict, text: str, calls: list[str] | tuple = ()) -> bool:
     if kind == "any":
         return any(v.casefold() in text.casefold() for v in _listed(value))
     if kind == "lacks":
-        return value.casefold() not in text.casefold()
+        start = r"(?<!\w)" if re.match(r"\w", value) else ""  # "measure" doesn't have "sure"
+        return not re.search(start + re.escape(value.casefold()), text.casefold())
     if kind == "exact":
         ends = " .\"'*`" + ("()" if re.search(r"\w", value) else "")  # an answer made of brackets keeps its own
         return _plain(said if said is not None else text, ends) == _plain(value, ends)

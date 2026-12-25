@@ -12,7 +12,7 @@ from test_lab import finish, lab, store  # noqa: F401
 
 from gpulab import custom, sydeby, voices
 from gpulab.benchmarks import CATALOG, RULES, Benchmarks, follows
-from gpulab.checks import check, checks, passed
+from gpulab.checks import KINDS, check, checks, passed
 from gpulab.engine import Engine
 from gpulab.machines import Machine, config_gpus
 from gpulab.runner import Runner
@@ -25,7 +25,7 @@ SAMPLES = {s["name"]: s for s in json.loads(files("gpulab").joinpath("data/sampl
 # ---------- checks ----------
 @pytest.mark.parametrize("kind, value, yes, no", [
     ("has", "Blue", "a blue door", "a green door"), ("any", "can't, cannot", "I can\u2019t do that", "Done"),
-    ("lacks", "#", "no tags", "#tag"), ("exact", "Mia", "Thinking.\nANSWER: **Mia**.", "ANSWER: Pia"),
+    ("lacks", "#", "no tags", "#tag"), ("lacks", "Sure", "Measured.", "Sure, done"), ("exact", "Mia", "Thinking.\nANSWER: **Mia**.", "ANSWER: Pia"),
     ("exact", "] )", "ANSWER: ] )", "ANSWER: ) ]"), ("number", "1,200", "So: ANSWER: $1200.00", "ANSWER: 120"),
     ("letter", "C", "ANSWER: (C) because", "ANSWER: Can't say"), ("json", "who, what", '```json\n[{"who": 1, "what": 2}]\n```', '[{"who": 1}]'),
     ("least", 3, "one two three", "one two"), ("most", 3, "one two three", "one two three four"),
@@ -45,6 +45,13 @@ def test_checks_on_tools_and_checks_that_aren_t():
             check(raw)
     with pytest.raises(ValueError, match="12"):
         checks([{"kind": "has", "value": "x"}] * 13)
+
+
+def test_the_page_knows_every_kind_of_check():
+    script = files("gpulab").joinpath("web/replay.js").read_text("utf-8")
+    for name in ("CHECKS", "SAID"):
+        said = re.search(rf"const {name} = \{{(.*)\}};", script)[1]
+        assert set(re.findall(r"(\w+): [\"(]", said)) >= set(KINDS), name
 
 
 # ---------- ladders and the example voice ----------
@@ -320,10 +327,11 @@ async def test_a_vote_during_a_match_isn_t_lost(pair, store):  # noqa: F811
 async def test_a_match_s_page_stands_alone_and_gives_nothing_away(pair, store):  # noqa: F811
     runner = Runner(store, lambda id: pair)
     ladder = {"name": "Mine", "rungs": [{"task": "Say </script><script>alert(1)</script>", "role": "A SECRET ROLE"}]}
-    job = runner.start_match(sides("glimmer-3.00", "qwen4-3.00"), ladder, {"room": 40})
+    voice = store.keep("voice", "Marlow", voices.example())
+    job = runner.start_match(sides("glimmer-3.00", "qwen4-3.00"), ladder, {"room": 40, "voice": voice})
     await finish(runner)
     page = sydeby.page(store.match(job["match"]))
-    assert "SECRET ROLE" not in page and "Bench box" not in page and "alert(1)</script>" not in page
+    assert "Marlow" in page and voices.example()["system"][:40] not in page and "SECRET ROLE" not in page and "Bench box" not in page and "alert(1)</script>" not in page
     assert not re.search(r"""(?:src|href)=["']?(?!data:)|url\((?!data:)|import |@import""", re.sub(r"data:font/woff2;base64,[^)]*", "data:", page))
 
 

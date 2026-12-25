@@ -88,7 +88,8 @@ def run(server: Callable[[Callable[[str], None], asyncio.Event], Awaitable[None]
             show(address[0])
     finally:
         if thread.is_alive():
-            loop_of["loop"].call_soon_threadsafe(loop_of["closing"].set)
+            with contextlib.suppress(RuntimeError):  # it ended by itself this very moment
+                loop_of["loop"].call_soon_threadsafe(loop_of["closing"].set)
         thread.join()
     if trouble:
         raise trouble[0]

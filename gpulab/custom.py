@@ -5,12 +5,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+import textwrap
 
 from .checks import checks
 from .engine import THINKING
 
 FIELDS = {"name": 120, "role": 20_000, "task": 100_000, "source": 400_000, "shape": 20_000}
 ROOM = (16, 32_768)
+BUILDS = ("", "page", "js")
+"""What the answer is: words, a page to run, or a JavaScript function to test. Both run only in the page's sealed frame
+(web/sealed.html), never on the computer itself."""
+TESTS = 40
 
 
 def number(raw: dict, field: str, default: float, low: float, high: float) -> float:
@@ -43,8 +49,29 @@ def part(raw: dict) -> dict:
         out[field] = value.strip()
     if not out["task"]:
         raise ValueError("Say what the model should do")
-    out["name"] = out["name"] or " ".join(out["task"].split())[:60]
-    return out | {"checks": checks(raw.get("checks"))}
+    out["name"] = out["name"] or textwrap.shorten(out["task"], 60, placeholder="…") or out["task"][:60]
+    return out | {"checks": checks(raw.get("checks"))} | build(raw)
+
+
+def build(raw: dict) -> dict:
+    """What a coding task adds. Its tests are data, like a check: what the function is given, and what it should give back."""
+    kind, fn, tests = raw.get("build") or "", str(raw.get("fn") or "").strip(), raw.get("tests") or []
+    if kind not in BUILDS:
+        raise ValueError(f"build is one of: {', '.join(b or 'nothing' for b in BUILDS)}")
+    if not kind:
+        return {}
+    if kind == "page":
+        return {"build": kind}
+    if not re.fullmatch(r"[A-Za-z_$][\w$]{0,60}", fn, re.ASCII):
+        raise ValueError("Give the name of the function to test")
+    if not isinstance(tests, list) or not 1 <= len(tests) <= TESTS or len(json.dumps(tests)) > 100_000:
+        raise ValueError(f"Give 1 to {TESTS} tests of the function")
+    kept = []
+    for t in tests:
+        if not isinstance(t, dict) or not isinstance(t.get("args"), list) or ("want" in t) == bool(t.get("throws")):
+            raise ValueError("Each test has what the function is given, and either what it gives back or that it throws")
+        kept.append({"args": t["args"], **({"throws": True} if t.get("throws") else {"want": t["want"]})})
+    return {"build": kind, "fn": fn, "tests": kept}
 
 
 def test(raw: dict) -> dict:
@@ -69,4 +96,6 @@ def messages(one: dict) -> list[dict]:
 def mark(one: dict, voice: str = "") -> str:
     """The same for the same question asked the same way: only then are two runs' answers side by side."""
     asked = [messages(one), one["checks"], one["thinking"], one["temperature"], one["room"], voice]
+    if one.get("build"):
+        asked.append([one["build"], one.get("fn"), one.get("tests")])
     return hashlib.sha256(json.dumps(asked, sort_keys=True).encode()).hexdigest()[:16]

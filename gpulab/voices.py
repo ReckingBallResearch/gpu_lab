@@ -17,7 +17,9 @@ from .engine import Engine, Reply
 
 FORMAT = "gpulab-voice/1"
 TURNS = 6
-"""Times it may go back to its tools before it has to answer."""
+"""Times it may go back to a voice's tools before it has to answer."""
+TOOL_TURNS = 16
+"""The same for real tools, which take more steps."""
 MOST = {"system": 200_000, "note": 20_000, "result": 20_000, "say": 20_000}
 
 
@@ -82,13 +84,16 @@ def speak(messages: list[dict], one: dict | None) -> list[dict]:
     return [{"role": "system", "content": "\n\n".join([one["system"], *own])}, *rest]
 
 
-async def converse(engine: Engine, model: str, messages: list[dict], one: dict | None, *, on_text=None, on_thought=None,
-                   **how) -> tuple[Reply, list[str]]:
-    """Ask, handing back stand-in results for the tools it calls, until it answers. (the whole reply, tools used)"""
-    messages = speak(messages, one)
+async def converse(engine: Engine, model: str, messages: list[dict], one: dict | None, *, hands=None, on_text=None,
+                   on_thought=None, on_tool=None, **how) -> tuple[Reply, list[str]]:
+    """Ask, and hand back what its tools say, until it answers: stand-in results for a voice's tools, real ones for the MCP
+    tools in `hands` (mcp.py). (the whole reply, tools used)"""
+    messages, stand_ins = speak(messages, one), (one or {}).get("tools") or []
+    named = {t["function"]["name"] for t in stand_ins}
+    tools = stand_ins + [t for t in (hands.tools if hands else []) if t["function"]["name"] not in named]
     whole, used = Reply(), []
-    for _ in range(TURNS):
-        reply = await engine.ask(model, messages, tools=(one or {}).get("tools") or None, on_text=on_text, on_thought=on_thought, **how)
+    for _ in range(TOOL_TURNS if hands else TURNS):
+        reply = await engine.ask(model, messages, tools=tools or None, on_text=on_text, on_thought=on_thought, **how)
         if whole.first_s is None and reply.text and reply.first_s is not None:
             whole.first_s = whole.seconds + reply.first_s
         gap = "\n" if whole.text and reply.text else ""
@@ -99,11 +104,20 @@ async def converse(engine: Engine, model: str, messages: list[dict], one: dict |
         whole.prompt_tokens, whole.finish, whole.clock = reply.prompt_tokens, reply.finish, reply.clock
         if reply.text or whole.write_tok_s is None:
             whole.read_tok_s, whole.write_tok_s = reply.read_tok_s, reply.write_tok_s
-        if not reply.calls or not one:
+        if not reply.calls or not tools:
             break
+        whole.calls_left = True  # until it answers without calling another
         called = [{"id": f"call_{len(used) + i}", "type": "function", "function": c} for i, c in enumerate(reply.calls)]
-        messages = [*messages, {"role": "assistant", "content": reply.text or None, "tool_calls": called},
-                    *({"role": "tool", "tool_call_id": c["id"], "content": one["results"].get(c["function"]["name"]) or "Done."}
-                      for c in called)]
-        used += [c["name"] for c in reply.calls]
+        messages = [*messages, {"role": "assistant", "content": reply.text or None, "tool_calls": called}]
+        for c in called:  # one after the other: what one changes, the next may read
+            name = c["function"]["name"]
+            if on_tool:
+                on_tool(name)
+            result = (one["results"].get(name) or "Done.") if name in named or not hands else \
+                await hands.call(name, c["function"]["arguments"])
+            messages.append({"role": "tool", "tool_call_id": c["id"], "content": result})
+            used.append(name)
+    else:
+        return whole, used
+    whole.calls_left = False
     return whole, used

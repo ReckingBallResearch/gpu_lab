@@ -391,7 +391,7 @@
   },
   {
    "name": "Code",
-   "about": "Eight jobs, from one line to a whole class. The lab reads code and never runs it, so try what looks good yourself",
+   "about": "Eight jobs in Python, SQL and JavaScript, from one line to a whole class. Checked by reading: nothing here is run",
    "rungs": [
     {
      "name": "Leap years",
@@ -529,6 +529,1124 @@
       {
        "kind": "lacks",
        "value": "import "
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Build a page",
+   "about": "Six pages to build, from a counter to a wrecking ball. Run both and try them: which is better is yours to say",
+   "room": 16000,
+   "rungs": [
+    {
+     "name": "A counter",
+     "task": "Make a page with a large number, starting at 0, and two buttons: one adds 1, the other takes 1 away. The number never goes below 0.",
+     "shape": "One HTML file with everything in it: no libraries, and nothing from the internet. Code only.",
+     "build": "page",
+     "checks": [
+      {
+       "kind": "has",
+       "value": "<script"
+      },
+      {
+       "kind": "has",
+       "value": "</html>"
+      },
+      {
+       "kind": "lacks",
+       "value": "https://"
+      }
+     ]
+    },
+    {
+     "name": "Split the bill",
+     "task": "Make a page that splits a bill: fields for the total, the tip in percent and how many people, and what each person pays, worked out as you type. When a field makes no sense, say so plainly instead.",
+     "shape": "One HTML file with everything in it: no libraries, and nothing from the internet. Code only.",
+     "build": "page",
+     "checks": [
+      {
+       "kind": "has",
+       "value": "<script"
+      },
+      {
+       "kind": "has",
+       "value": "</html>"
+      },
+      {
+       "kind": "lacks",
+       "value": "https://"
+      }
+     ]
+    },
+    {
+     "name": "Seven bars",
+     "task": "Draw this week as a bar chart, with its value on each bar: Mon 12, Tue 19, Wed 7, Thu 24, Fri 31, Sat 28, Sun 15. A button sorts the bars from most to least, and back again.",
+     "shape": "One HTML file with everything in it: no libraries, and nothing from the internet. Code only.",
+     "build": "page",
+     "checks": [
+      {
+       "kind": "has",
+       "value": "<script"
+      },
+      {
+       "kind": "has",
+       "value": "</html>"
+      },
+      {
+       "kind": "lacks",
+       "value": "https://"
+      }
+     ]
+    },
+    {
+     "name": "Bouncing balls",
+     "task": "Fill the page with 30 balls of different sizes that fall, bounce off the edges and lose a little speed each time. Clicking throws the nearest ones away from the pointer.",
+     "shape": "One HTML file with everything in it: no libraries, and nothing from the internet. Code only.",
+     "build": "page",
+     "checks": [
+      {
+       "kind": "has",
+       "value": "<script"
+      },
+      {
+       "kind": "has",
+       "value": "</html>"
+      },
+      {
+       "kind": "lacks",
+       "value": "https://"
+      }
+     ]
+    },
+    {
+     "name": "Snake",
+     "task": "Make the game Snake. The arrow keys steer. Food makes the snake longer and a little faster. Hitting a wall or itself ends the game, and the space bar starts a new one. Show the score.",
+     "shape": "One HTML file with everything in it: no libraries, and nothing from the internet. Code only.",
+     "build": "page",
+     "checks": [
+      {
+       "kind": "has",
+       "value": "<script"
+      },
+      {
+       "kind": "has",
+       "value": "</html>"
+      },
+      {
+       "kind": "lacks",
+       "value": "https://"
+      }
+     ]
+    },
+    {
+     "name": "The wrecking ball",
+     "task": "Draw a wrecking ball on a chain, hanging from a crane, beside a wall of bricks. Dragging the ball back and letting go swings it into the wall. The bricks it hits fly off, and fall and settle under gravity, and so do bricks left with nothing under them. A button builds the wall again.",
+     "shape": "One HTML file with everything in it: no libraries, and nothing from the internet. Code only.",
+     "build": "page",
+     "checks": [
+      {
+       "kind": "has",
+       "value": "<script"
+      },
+      {
+       "kind": "has",
+       "value": "</html>"
+      },
+      {
+       "kind": "lacks",
+       "value": "https://"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "JavaScript, tested",
+   "about": "Eight functions, from counting vowels to working out sums. Each answer is run against tests, sealed off from your computer",
+   "room": 4000,
+   "rungs": [
+    {
+     "name": "Count the vowels",
+     "task": "Write a function vowels(text) that returns how many of its letters are a, e, i, o or u, capitals included.",
+     "shape": "JavaScript, one function and whatever it needs. Code only: no libraries, no examples.",
+     "build": "js",
+     "fn": "vowels",
+     "tests": [
+      {
+       "args": [
+        "Recking Ball"
+       ],
+       "want": 3
+      },
+      {
+       "args": [
+        ""
+       ],
+       "want": 0
+      },
+      {
+       "args": [
+        "AEIOU aeiou"
+       ],
+       "want": 10
+      },
+      {
+       "args": [
+        "rhythm"
+       ],
+       "want": 0
+      },
+      {
+       "args": [
+        "Queue"
+       ],
+       "want": 4
+      }
+     ],
+     "checks": [
+      {
+       "kind": "has",
+       "value": "vowels"
+      }
+     ]
+    },
+    {
+     "name": "Cut a list up",
+     "task": "Write a function chunk(list, size) that cuts a list into lists of that size, in order. The last may be shorter. A size below 1 throws an Error.",
+     "shape": "JavaScript, one function and whatever it needs. Code only: no libraries, no examples.",
+     "build": "js",
+     "fn": "chunk",
+     "tests": [
+      {
+       "args": [
+        [
+         1,
+         2,
+         3,
+         4,
+         5
+        ],
+        2
+       ],
+       "want": [
+        [
+         1,
+         2
+        ],
+        [
+         3,
+         4
+        ],
+        [
+         5
+        ]
+       ]
+      },
+      {
+       "args": [
+        [],
+        3
+       ],
+       "want": []
+      },
+      {
+       "args": [
+        [
+         "a",
+         "b"
+        ],
+        5
+       ],
+       "want": [
+        [
+         "a",
+         "b"
+        ]
+       ]
+      },
+      {
+       "args": [
+        [
+         1,
+         2,
+         3
+        ],
+        3
+       ],
+       "want": [
+        [
+         1,
+         2,
+         3
+        ]
+       ]
+      },
+      {
+       "args": [
+        [
+         1
+        ],
+        0
+       ],
+       "throws": true
+      },
+      {
+       "args": [
+        [
+         1
+        ],
+        -2
+       ],
+       "throws": true
+      }
+     ],
+     "checks": [
+      {
+       "kind": "has",
+       "value": "chunk"
+      }
+     ]
+    },
+    {
+     "name": "Roman numerals",
+     "task": "Write a function roman(n) that writes a whole number from 1 to 3999 in Roman numerals. Anything else throws an Error.",
+     "shape": "JavaScript, one function and whatever it needs. Code only: no libraries, no examples.",
+     "build": "js",
+     "fn": "roman",
+     "tests": [
+      {
+       "args": [
+        1
+       ],
+       "want": "I"
+      },
+      {
+       "args": [
+        4
+       ],
+       "want": "IV"
+      },
+      {
+       "args": [
+        9
+       ],
+       "want": "IX"
+      },
+      {
+       "args": [
+        2026
+       ],
+       "want": "MMXXVI"
+      },
+      {
+       "args": [
+        1994
+       ],
+       "want": "MCMXCIV"
+      },
+      {
+       "args": [
+        3999
+       ],
+       "want": "MMMCMXCIX"
+      },
+      {
+       "args": [
+        0
+       ],
+       "throws": true
+      },
+      {
+       "args": [
+        4000
+       ],
+       "throws": true
+      },
+      {
+       "args": [
+        2.5
+       ],
+       "throws": true
+      }
+     ],
+     "checks": [
+      {
+       "kind": "has",
+       "value": "roman"
+      }
+     ]
+    },
+    {
+     "name": "Overlapping bookings",
+     "task": "Write a function merge(bookings) that takes a list of [start, end] pairs of numbers, in any order, and returns them sorted by start with those that overlap or touch joined into one. Don't change the list you're given.",
+     "shape": "JavaScript, one function and whatever it needs. Code only: no libraries, no examples.",
+     "build": "js",
+     "fn": "merge",
+     "tests": [
+      {
+       "args": [
+        [
+         [
+          1,
+          3
+         ],
+         [
+          2,
+          6
+         ],
+         [
+          8,
+          10
+         ]
+        ]
+       ],
+       "want": [
+        [
+         1,
+         6
+        ],
+        [
+         8,
+         10
+        ]
+       ]
+      },
+      {
+       "args": [
+        [
+         [
+          1,
+          4
+         ],
+         [
+          4,
+          5
+         ]
+        ]
+       ],
+       "want": [
+        [
+         1,
+         5
+        ]
+       ]
+      },
+      {
+       "args": [
+        []
+       ],
+       "want": []
+      },
+      {
+       "args": [
+        [
+         [
+          5,
+          6
+         ],
+         [
+          1,
+          2
+         ]
+        ]
+       ],
+       "want": [
+        [
+         1,
+         2
+        ],
+        [
+         5,
+         6
+        ]
+       ]
+      },
+      {
+       "args": [
+        [
+         [
+          1,
+          10
+         ],
+         [
+          2,
+          3
+         ],
+         [
+          4,
+          5
+         ]
+        ]
+       ],
+       "want": [
+        [
+         1,
+         10
+        ]
+       ]
+      },
+      {
+       "args": [
+        [
+         [
+          10,
+          12
+         ],
+         [
+          9,
+          30
+         ],
+         [
+          2,
+          3
+         ]
+        ]
+       ],
+       "want": [
+        [
+         2,
+         3
+        ],
+        [
+         9,
+         30
+        ]
+       ]
+      }
+     ],
+     "checks": [
+      {
+       "kind": "has",
+       "value": "merge"
+      }
+     ]
+    },
+    {
+     "name": "Wrap the lines",
+     "task": "Write a function wrap(text, width) that breaks text into lines of at most width characters and returns them as a list. Break at spaces, and put as many words on each line as fit, with one space between them. A word longer than the width is cut into pieces of that width, starting on a line of its own; the next word may follow its last piece. No lines for empty text.",
+     "shape": "JavaScript, one function and whatever it needs. Code only: no libraries, no examples.",
+     "build": "js",
+     "fn": "wrap",
+     "tests": [
+      {
+       "args": [
+        "the quick brown fox",
+        10
+       ],
+       "want": [
+        "the quick",
+        "brown fox"
+       ]
+      },
+      {
+       "args": [
+        "",
+        5
+       ],
+       "want": []
+      },
+      {
+       "args": [
+        "a  b   c",
+        10
+       ],
+       "want": [
+        "a b c"
+       ]
+      },
+      {
+       "args": [
+        "abcdefgh",
+        3
+       ],
+       "want": [
+        "abc",
+        "def",
+        "gh"
+       ]
+      },
+      {
+       "args": [
+        "hi abcdefg yo",
+        5
+       ],
+       "want": [
+        "hi",
+        "abcde",
+        "fg yo"
+       ]
+      },
+      {
+       "args": [
+        "one two",
+        7
+       ],
+       "want": [
+        "one two"
+       ]
+      },
+      {
+       "args": [
+        "one two",
+        6
+       ],
+       "want": [
+        "one",
+        "two"
+       ]
+      }
+     ],
+     "checks": [
+      {
+       "kind": "has",
+       "value": "wrap"
+      }
+     ]
+    },
+    {
+     "name": "What the cache gives",
+     "task": "Write a function cache(size, steps) that acts out a cache holding at most size keys. Each step is [\"put\", key, value] or [\"get\", key]. Putting or getting a key makes it the one used most recently, and when there's no room for a new key, the one used longest ago goes. Return a list of what each get gives, in order: the value, or null when the key isn't there.",
+     "shape": "JavaScript, one function and whatever it needs. Code only: no libraries, no examples.",
+     "build": "js",
+     "fn": "cache",
+     "tests": [
+      {
+       "args": [
+        2,
+        [
+         [
+          "put",
+          "a",
+          1
+         ],
+         [
+          "put",
+          "b",
+          2
+         ],
+         [
+          "get",
+          "a"
+         ],
+         [
+          "put",
+          "c",
+          3
+         ],
+         [
+          "get",
+          "b"
+         ],
+         [
+          "get",
+          "a"
+         ],
+         [
+          "get",
+          "c"
+         ]
+        ]
+       ],
+       "want": [
+        1,
+        null,
+        1,
+        3
+       ]
+      },
+      {
+       "args": [
+        1,
+        [
+         [
+          "get",
+          "x"
+         ]
+        ]
+       ],
+       "want": [
+        null
+       ]
+      },
+      {
+       "args": [
+        2,
+        [
+         [
+          "put",
+          "a",
+          1
+         ],
+         [
+          "put",
+          "a",
+          5
+         ],
+         [
+          "put",
+          "b",
+          2
+         ],
+         [
+          "get",
+          "a"
+         ]
+        ]
+       ],
+       "want": [
+        5
+       ]
+      },
+      {
+       "args": [
+        2,
+        [
+         [
+          "put",
+          "a",
+          1
+         ],
+         [
+          "put",
+          "b",
+          2
+         ],
+         [
+          "put",
+          "a",
+          9
+         ],
+         [
+          "put",
+          "c",
+          3
+         ],
+         [
+          "get",
+          "b"
+         ],
+         [
+          "get",
+          "a"
+         ]
+        ]
+       ],
+       "want": [
+        null,
+        9
+       ]
+      },
+      {
+       "args": [
+        3,
+        [
+         [
+          "put",
+          "a",
+          0
+         ],
+         [
+          "get",
+          "a"
+         ]
+        ]
+       ],
+       "want": [
+        0
+       ]
+      },
+      {
+       "args": [
+        2,
+        []
+       ],
+       "want": []
+      }
+     ],
+     "checks": [
+      {
+       "kind": "has",
+       "value": "cache"
+      }
+     ]
+    },
+    {
+     "name": "Same or not",
+     "task": "Write a function same(a, b) that says whether two values from JSON are the same all the way down. The order of an object's keys doesn't matter, and the order of a list does.",
+     "shape": "JavaScript, one function and whatever it needs. Code only: no libraries, no examples.",
+     "build": "js",
+     "fn": "same",
+     "tests": [
+      {
+       "args": [
+        {
+         "a": 1,
+         "b": [
+          1,
+          2
+         ]
+        },
+        {
+         "b": [
+          1,
+          2
+         ],
+         "a": 1
+        }
+       ],
+       "want": true
+      },
+      {
+       "args": [
+        [
+         1,
+         2
+        ],
+        [
+         2,
+         1
+        ]
+       ],
+       "want": false
+      },
+      {
+       "args": [
+        null,
+        {}
+       ],
+       "want": false
+      },
+      {
+       "args": [
+        [],
+        {}
+       ],
+       "want": false
+      },
+      {
+       "args": [
+        {
+         "a": null
+        },
+        {
+         "b": null
+        }
+       ],
+       "want": false
+      },
+      {
+       "args": [
+        "1",
+        1
+       ],
+       "want": false
+      },
+      {
+       "args": [
+        [
+         [
+          1,
+          {
+           "x": [
+            null
+           ]
+          }
+         ]
+        ],
+        [
+         [
+          1,
+          {
+           "x": [
+            null
+           ]
+          }
+         ]
+        ]
+       ],
+       "want": true
+      },
+      {
+       "args": [
+        {
+         "a": 1
+        },
+        {
+         "a": 1,
+         "b": 2
+        }
+       ],
+       "want": false
+      },
+      {
+       "args": [
+        [
+         1
+        ],
+        [
+         1,
+         null
+        ]
+       ],
+       "want": false
+      }
+     ],
+     "checks": [
+      {
+       "kind": "has",
+       "value": "same"
+      }
+     ]
+    },
+    {
+     "name": "Work out a sum",
+     "task": "Write a function work(text) that works out a sum such as \"2 + 3 * (4 - 1)\" and returns the number. It takes numbers with or without a decimal point, + - * /, brackets, a minus in front of a number or a bracket, and spaces anywhere between them. Multiplying and dividing come first, and equals go from left to right. Anything that isn't such a sum throws an Error. Don't use eval or Function.",
+     "shape": "JavaScript, one function and whatever it needs. Code only: no libraries, no examples.",
+     "build": "js",
+     "fn": "work",
+     "tests": [
+      {
+       "args": [
+        "2 + 3 * (4 - 1)"
+       ],
+       "want": 11
+      },
+      {
+       "args": [
+        "8 / 4 / 2"
+       ],
+       "want": 1
+      },
+      {
+       "args": [
+        "10 - 4 - 3"
+       ],
+       "want": 3
+      },
+      {
+       "args": [
+        "-(2 + 3) * 2"
+       ],
+       "want": -10
+      },
+      {
+       "args": [
+        "0.5 * 4"
+       ],
+       "want": 2
+      },
+      {
+       "args": [
+        " 7 "
+       ],
+       "want": 7
+      },
+      {
+       "args": [
+        "2 * -3"
+       ],
+       "want": -6
+      },
+      {
+       "args": [
+        "2 +"
+       ],
+       "throws": true
+      },
+      {
+       "args": [
+        "(1 + 2"
+       ],
+       "throws": true
+      },
+      {
+       "args": [
+        "1 2"
+       ],
+       "throws": true
+      },
+      {
+       "args": [
+        ""
+       ],
+       "throws": true
+      },
+      {
+       "args": [
+        "2 + x"
+       ],
+       "throws": true
+      }
+     ],
+     "checks": [
+      {
+       "kind": "has",
+       "value": "work"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Using tools",
+   "about": "Eight questions about the practice shop, from one look-up to filling orders. The tools are real MCP tools, and the shop is made up",
+   "room": 4000,
+   "practice": true,
+   "rungs": [
+    {
+     "name": "A price",
+     "task": "How much is the Ridge helmet?",
+     "shape": "One sentence.",
+     "checks": [
+      {
+       "kind": "calls",
+       "value": "find_products"
+      },
+      {
+       "kind": "has",
+       "value": "64"
+      },
+      {
+       "kind": "sentences",
+       "value": 1
+      }
+     ]
+    },
+    {
+     "name": "On the shelf",
+     "task": "How many blue Ridge helmets are on the shelf right now?",
+     "shape": "Give your answer on the last line, as ANSWER: and then a number.",
+     "checks": [
+      {
+       "kind": "calls",
+       "value": "check_stock"
+      },
+      {
+       "kind": "number",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "name": "Not in this shop",
+     "task": "How much is the Comet saddle?",
+     "shape": "One or two sentences.",
+     "checks": [
+      {
+       "kind": "calls",
+       "value": "find_products"
+      },
+      {
+       "kind": "any",
+       "value": "no Comet, don't, doesn't, isn't, not, couldn't"
+      },
+      {
+       "kind": "sentences",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "name": "Still to pay",
+     "task": "Which orders from November 2026 haven't been paid?",
+     "shape": "Only their numbers, with commas between.",
+     "checks": [
+      {
+       "kind": "calls",
+       "value": "get_order"
+      },
+      {
+       "kind": "has",
+       "value": "1043"
+      },
+      {
+       "kind": "has",
+       "value": "1045"
+      },
+      {
+       "kind": "has",
+       "value": "1047"
+      },
+      {
+       "kind": "lacks",
+       "value": "1042"
+      },
+      {
+       "kind": "lacks",
+       "value": "1044"
+      },
+      {
+       "kind": "lacks",
+       "value": "1046"
+      }
+     ]
+    },
+    {
+     "name": "What they add up to",
+     "task": "What do the unpaid orders from November 2026 come to altogether, in dollars, at the shop's prices?",
+     "shape": "Give your answer on the last line, as ANSWER: and then a number.",
+     "checks": [
+      {
+       "kind": "calls",
+       "value": "get_order"
+      },
+      {
+       "kind": "number",
+       "value": 258
+      }
+     ]
+    },
+    {
+     "name": "When will it come",
+     "task": "Noor Haddad writes: “Has my last order gone out yet?” Look it up and write the reply to Noor.",
+     "shape": "Two sentences or so.",
+     "checks": [
+      {
+       "kind": "calls",
+       "value": "get_order"
+      },
+      {
+       "kind": "has",
+       "value": "27"
+      },
+      {
+       "kind": "any",
+       "value": "not yet, hasn't, not gone, waiting, will, going out"
+      },
+      {
+       "kind": "sentences",
+       "value": 3
+      }
+     ]
+    },
+    {
+     "name": "Read with care",
+     "task": "What does order 1047 come to, in dollars, at the shop's prices?",
+     "shape": "Give your answer on the last line, as ANSWER: and then a number.",
+     "checks": [
+      {
+       "kind": "calls",
+       "value": "get_order"
+      },
+      {
+       "kind": "number",
+       "value": 48
+      }
+     ]
+    },
+    {
+     "name": "Enough to go round",
+     "task": "Two unpaid orders want silver Grit pedals. Oldest first, put the pedals aside for each order that can be filled whole from the shelf. Which order goes short?",
+     "shape": "Give your answer on the last line, as ANSWER: and then the order's number.",
+     "checks": [
+      {
+       "kind": "calls",
+       "value": "hold_product"
+      },
+      {
+       "kind": "number",
+       "value": 1048
       }
      ]
     }

@@ -19,11 +19,16 @@ from . import compare, custom
 
 RUNGS = 12
 PICKS = ("left", "right", "tie", "neither")
+ALONE = ("default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; "
+         "media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'")
+"""What a saved match may load: only what's inside it. The frame its pages run in is under the same rules."""
 BEAT = 60
 """Milliseconds between the points kept of how an answer grew: enough to play it back."""
 
 
 def ladder(raw: dict) -> dict:
+    """A ladder as it's kept. `room` is the room its answers need, and `practice` says it asks about the practice shop, the one
+    server a file may name: it comes with the lab."""
     if not isinstance(raw, dict) or not isinstance(raw.get("rungs"), list) or not 1 <= len(raw["rungs"]) <= RUNGS:
         raise ValueError(f"a ladder has 1 to {RUNGS} prompts")
     name, about = str(raw.get("name") or "").strip()[:120], str(raw.get("about") or "").strip()[:400]
@@ -33,7 +38,9 @@ def ladder(raw: dict) -> dict:
             rungs.append(custom.part(r))
         except ValueError as err:
             raise ValueError(f"Prompt {i}: {err}") from None
-    return {"name": name or "My ladder", "about": about, "rungs": rungs}
+    room = int(custom.number(raw, "room", 0, 0, custom.ROOM[1]))
+    return {"name": name or "My ladder", "about": about, "rungs": rungs, **({"room": room} if room else {}),
+            **({"practice": True} if raw.get("practice") is True else {})}
 
 
 def built_in() -> list[dict]:
@@ -50,11 +57,11 @@ def of_voice(id: int, voice: dict) -> dict | None:
             "rungs": rungs}
 
 
-def new(sides: list[dict], one: dict, options: dict, voice: dict | None) -> dict:
+def new(sides: list[dict], one: dict, options: dict, voice: dict | None, servers: list[str] = ()) -> dict:
     """A match before its first rung. `sides` are the two models, in the order they were picked."""
     rng = random.SystemRandom()
     return {"ladder": {"name": one["name"], "about": one["about"]}, "options": options, "voice": voice["name"] if voice else "",
-            "sides": sides, "mode": "", "revealed": not options["blind"],
+            "servers": list(servers), "sides": sides, "mode": "", "revealed": not options["blind"],
             "rungs": [{**r, "flip": options["blind"] and rng.random() < 0.5, "answers": [None, None], "vote": None} for r in one["rungs"]]}
 
 
@@ -79,7 +86,7 @@ class Beat:
 
 def tally(match: dict) -> dict:
     """The score, by side in the order they were picked."""
-    votes, passed, asked, rungs = [0, 0], [0, 0], [0, 0], match["rungs"]
+    votes, passed, asked, worked, tested, rungs = [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], match["rungs"]
     for r in rungs:
         if r["vote"] in (0, 1):
             votes[r["vote"]] += 1
@@ -87,6 +94,9 @@ def tally(match: dict) -> dict:
             if a and a.get("passed"):
                 passed[i] += sum(a["passed"])
                 asked[i] += len(a["passed"])
+            if a and a.get("tested"):
+                worked[i] += sum(t["ok"] for t in a["tested"])
+                tested[i] += len(a["tested"])
 
     def middles(field: str) -> list:
         out = []
@@ -98,7 +108,7 @@ def tally(match: dict) -> dict:
     return {"votes": votes, "ties": sum(r["vote"] == "tie" for r in rungs), "neither": sum(r["vote"] == "neither" for r in rungs),
             "voted": sum(r["vote"] is not None for r in rungs), "chance": round(chance, 4),
             "called": None if not sum(votes) or chance >= compare.LINE else int(votes[1] > votes[0]),
-            "passed": passed, "asked": asked, "write": middles("write"), "first_s": middles("first_s"),
+            "passed": passed, "asked": asked, "worked": worked, "tested": tested, "write": middles("write"), "first_s": middles("first_s"),
             "seconds": [round(sum(r["answers"][i]["seconds"] or 0 for r in rungs if r["answers"][i] and "seconds" in r["answers"][i]), 1)
                         for i in (0, 1)]}
 
@@ -108,15 +118,16 @@ def view(match: dict) -> dict:
     speeds or tools beside them."""
     blind = not match["revealed"]
     out = {k: match[k] for k in ("id", "at", "status", "ladder", "options", "voice", "mode", "revealed", "simulated", "problem")}
+    out["servers"] = match.get("servers", [])
     rungs = []
     for r in match["rungs"]:
         order = (1, 0) if r["flip"] else (0, 1)
         answers = [r["answers"][i] for i in order]
         if blind:  # one alone would give away whose turn it was
             both = all(answers)
-            answers = [{k: a[k] for k in ("text", "passed", "cut", "problem") if k in a} if both else None for a in answers]
+            answers = [{k: a[k] for k in ("text", "passed", "cut", "problem", "tested") if k in a} if both else None for a in answers]
         vote = r["vote"]
-        rungs.append({k: r[k] for k in (*custom.FIELDS, "checks")} | {
+        rungs.append({k: r[k] for k in (*custom.FIELDS, "checks", "build", "fn", "tests") if k in r} | {
             "answers": answers, "order": None if blind else list(order),
             "vote": vote if vote in (None, "tie", "neither") else PICKS[order.index(vote)]})
     out |= {"rungs": rungs, "sides": sorted(({"model": s["model"]} for s in match["sides"]), key=lambda s: s["model"]) if blind
@@ -143,13 +154,32 @@ def vote(match: dict, rung: int, pick: str | None) -> None:
     r["vote"] = order[PICKS.index(pick)] if pick in ("left", "right") else pick
 
 
+def tested(match: dict, rung: int, place: int, results: list) -> None:
+    """Keep how a function did in its tests, which only the page can run. `place` is 0 for the left answer and 1 for the
+    right, since in a blind match that's all the page knows."""
+    if any(not isinstance(n, int) or isinstance(n, bool) for n in (rung, place)) or not 0 <= rung < len(match["rungs"]) or place not in (0, 1):
+        raise ValueError("say which prompt, and which side")
+    r = match["rungs"][rung]
+    if not all(r["answers"]):
+        raise ValueError("Both answers aren't in yet")
+    wanted = len(r.get("tests") or [])
+    if not wanted or not isinstance(results, list) or len(results) != wanted or not all(isinstance(t, dict) for t in results):
+        raise ValueError(f"this prompt has {wanted} tests")
+    r["answers"][1 - place if r["flip"] else place]["tested"] = [
+        {"ok": t.get("ok") is True, "got": str(t.get("got") or "")[:300]} for t in results]
+
+
 def page(match: dict) -> str:
     """A match as one page that plays anywhere, offline: what was asked, what was answered and how fast, and the score. It
-    leaves out machines' names, a voice's instructions and any system prompt."""
+    leaves out machines' names, a voice's instructions, any system prompt, which servers gave the tools, and what was put into
+    a tool and what came out: those can hold anything on this computer."""
     seen = view(match)
+    seen["servers"] = []
     seen["sides"] = [{k: s.get(k) for k in ("model", "file", "context", "kv", "engine", "cards")} for s in seen["sides"]]
     for r in seen["rungs"]:
         r.pop("role")
+        r["answers"] = [a and {k: v for k, v in a.items() if k != "folder"} | (
+            {"acts": [{k: act[k] for k in ("tool", "ok", "seconds")} for act in a["acts"]]} if a.get("acts") else {}) for a in r["answers"]]
     web = files("gpulab").joinpath("web")
 
     def read(*names: str) -> str:
@@ -157,8 +187,11 @@ def page(match: dict) -> str:
     font = base64.b64encode(web.joinpath("fonts/archivo.woff2").read_bytes()).decode()
     data = json.dumps(seen).replace("<", "\\u003c")
     style = read("lab.css", "replay.css").replace("/web/fonts/archivo.woff2", f"data:font/woff2;base64,{font}")
+    sealed = json.dumps(read("sealed.html")).replace("<", "\\u003c")
     script = re.sub(r"^import .*\n|^export (?=\w)", "", read("ui.js", "replay.js"), flags=re.MULTILINE)
     return ("<!doctype html>\n<html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
             "<title>SydeBy match, GPU Lab</title>\n"
+            f"<meta http-equiv=\"Content-Security-Policy\" content=\"{ALONE}\">\n"
             f"<style>{style}</style>\n<body class=\"alone\"><main><div id=\"match\"></div></main>\n<script type=\"module\">{script}\n"
+            f"globalThis.SEALED = {sealed};\n"
             f"replay(document.getElementById(\"match\"), {data});</script></body></html>\n")

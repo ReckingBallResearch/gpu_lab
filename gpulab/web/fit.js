@@ -1,5 +1,6 @@
 // Fit: each build of a model laid out against a card. Left of the crack is the card, right of it system RAM.
-import { api, attempt, el, gb, GIB, hint, jagged, key, tokens } from "/web/ui.js";
+import { api, attempt, choose, el, gb, GIB, hint, jagged, tokens } from "/web/ui.js";
+import { drop } from "/web/parts.js";
 
 const chosen = { card: null, name: "", context: 32768, kv: "int8" };
 const CONTEXTS = [8192, 32768, 65536, 131072, 262144, 1048576];
@@ -63,9 +64,9 @@ function family(f, packs, scale) {
     line.children[1].style.gridRow = String(i + 2);
     grid.append(line);
   });
-  return el("section", null, el("h2", null, f.name), el("p", { class: "answer", style: { "margin-top": "8px" } }, answer), grid,
-    el("details", { style: { "margin-top": "16px" } }, el("summary", null, "How this is worked out"), (rows[0].fit.notes || []).map((t) => el("p", null, t)),
-      f.sources && f.sources.length ? el("p", null, "Loss and sizes are published figures, not the lab’s: ", f.sources.map((s, i) => [i ? ", " : "", el("a", { href: s, target: "_blank", rel: "noreferrer" }, s.split("/").pop().split("#")[0])]), ".") : null));
+  return drop(`fit-${f.name}`, f.name, !top ? "None fits" : top.fit.verdict === "fits" ? `${name} fits whole` : `${name} comes closest`, [el("p", { class: "answer" }, answer), grid,
+    el("details", null, el("summary", null, "How this is worked out"), (rows[0].fit.notes || []).map((t) => el("p", null, t)),
+      f.sources && f.sources.length ? el("p", null, "Loss and sizes are published figures, not the lab’s: ", f.sources.map((s, i) => [i ? ", " : "", el("a", { href: s, target: "_blank", rel: "noreferrer" }, s.split("/").pop().split("#")[0])]), ".") : null)], true, true);
 }
 
 const legend = () => el("div", { class: "legend" }, [["fixed", "The same in every size"], ["kv", "Context"], ["cutpart", "The part cut to size"], ["spill", "Runs from system RAM"], ["over", "Too much for the card"]]
@@ -82,12 +83,9 @@ function inspected() {
 
 function draw() {
   if (!shown) return;
-  const [own, sizes] = cards(), pick = (c) => () => { chosen.card = c.gib; chosen.name = c.name; refresh(); };
-  const choice = (c) => key(c.name, pick(c), { "aria-pressed": String(chosen.name === c.name) });
-  const controls = el("div", { class: "controls" }, own.length ? el("div", { class: "field" }, el("span", null, "Your cards"), el("div", { class: "keys" }, own.map(choice))) : null,
-    el("div", { class: "field" }, el("span", null, own.length ? "Or any card of" : "A card of"), el("div", { class: "keys" }, sizes.map(choice))),
-    el("div", { class: "field" }, el("span", null, "Tokens of context"), el("div", { class: "keys" }, CONTEXTS.map((c) => key(tokens(c), () => { chosen.context = c; refresh(); }, { "aria-pressed": String(chosen.context === c) })))),
-    el("div", { class: "field" }, el("span", null, "Context kept as"), el("div", { class: "keys" }, ["nvfp4", "int8", "fp16"].map((k) => key(k, () => { chosen.kv = k; refresh(); }, { "aria-pressed": String(chosen.kv === k) })))));
+  const [own, sizes] = cards(), all = [...own, ...sizes], KV = { nvfp4: "nvfp4, the smallest", int8: "int8", fp16: "fp16, the largest" };
+  const controls = el("div", { class: "controls" }, choose("Card", [["Yours", own.map((c) => [c.name, c.name])], [own.length ? "Any card of" : "A card of", sizes.map((c) => [c.name, c.name])]], chosen.name, (v) => { const c = all.find((x) => x.name === v); chosen.card = c.gib; chosen.name = c.name; refresh(); }),
+    choose("Tokens of context", [["", CONTEXTS.map((c) => [c, tokens(c)])]], chosen.context, (v) => { chosen.context = Number(v); refresh(); }), choose("Context kept as", [["", Object.entries(KV)]], chosen.kv, (v) => { chosen.kv = v; refresh(); }));
   const scale = Math.max(shown.card, ...shown.packs.map((p) => (p.fit.spill > 0 ? shown.card + p.fit.spill : 0))) * 1.05;
   const groups = shown.families.map((f) => [f, shown.packs.filter((p) => p.family === f.id)]);
   const others = shown.packs.filter((p) => !p.family);

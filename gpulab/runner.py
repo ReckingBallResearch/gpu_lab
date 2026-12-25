@@ -4,10 +4,12 @@ stopped at any point, and the models that were loaded when it began are loaded a
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import time
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
-from . import __version__, custom, sydeby, voices
+from . import __version__, custom, mcp, sydeby, voices
 from .benchmarks import Benchmarks
 from .engine import THINKING, EngineError
 from .machines import Machine, MachineError
@@ -68,8 +70,8 @@ class Memory:
 
 class Runner:
     def __init__(self, store: Store, machine: Callable[[str], Machine], tell: Callable[[], None] = lambda: None,
-                 benchmarks: Benchmarks | None = None) -> None:
-        self.store, self.machine, self.tell, self.benchmarks = store, machine, tell, benchmarks
+                 benchmarks: Benchmarks | None = None, servers: mcp.Servers | None = None) -> None:
+        self.store, self.machine, self.tell, self.benchmarks, self.servers = store, machine, tell, benchmarks, servers
         self.task: asyncio.Task | None = None
         self.job: dict | None = None
         self.ending = False
@@ -126,13 +128,14 @@ class Runner:
             options["custom"] = custom.test(raw.get("custom"))
             if options["custom"]["voice"] is not None:
                 voice = self.store.one_saved("voice", options["custom"]["voice"])
-        kind = tests[0] if tests[0] in ("benchmarks", "custom") else "standard"
+        kind = "custom" if tests[0] == "custom" else "standard"
         listed = self._listed(entries)
         return self._begin({"kind": kind, "entries": listed, "tests": tests, "options": options},
                            self._tests(listed, tests, options, voice))
 
     def start_match(self, sides: list[dict], ladder: dict, raw: dict) -> dict:
-        """A SydeBy match. `sides` are two models; `raw` is the settings, whether it's blind, and a voice's number."""
+        """A SydeBy match. `sides` are two models; `raw` is the settings, whether it's blind, a voice's number, and the MCP
+        servers whose tools both get."""
         self._idle()
         raw = raw or {}
         if not isinstance(sides, list) or len(sides) != 2 or not all(isinstance(s, dict) for s in sides):
@@ -142,14 +145,26 @@ class Runner:
             raise ValueError("Pick two different models, or the same one on two machines")
         options = {**custom.settings(raw), "blind": bool(raw.get("blind")), "seed": int(custom.number(raw, "seed", 1, 0, 2**31 - 1))}
         voice = self.store.one_saved("voice", raw["voice"]) if raw.get("voice") is not None else None
+        servers = self._picked(raw.get("servers") or [])
         machines = [self.machine(s["machine"]) for s in listed]
-        match = sydeby.new([{"machine": s["where"], "model": s["model"], "file": s["file"]} for s in listed], ladder, options, voice)
+        match = sydeby.new([{"machine": s["where"], "model": s["model"], "file": s["file"]} for s in listed], ladder, options, voice,
+                           [s["name"] for s in servers])
         match |= {"status": "running", "problem": "", "simulated": any(m.config["simulated"] for m in machines), "lab": __version__}
-        id = self.store.add_match(match)
+        id = match["id"] = self.store.add_match(match)
         blind = options["blind"]
         return self._begin({"kind": "match", "match": id, "entries": listed, "mode": "", "rung": 0, "rungs": len(match["rungs"]),
                             "of": 2 * len(match["rungs"]), "blind": blind, "live": None if blind else [None, None]},
-                           self._match(id, match, listed, voice))
+                           self._match(id, match, listed, voice, servers))
+
+    def _picked(self, ids: list) -> list[dict]:
+        """The servers asked for, or ValueError when one of them has nothing to offer."""
+        if not isinstance(ids, list) or len(ids) > 8 or ids and not self.servers:
+            raise ValueError("Pick up to eight servers")
+        servers = [self.servers.one(str(id)) for id in dict.fromkeys(ids)]
+        for s in servers:
+            if not s.get("builtin") and not s["on"]:
+                raise ValueError(f"Switch on at least one of {s['name']}’s tools first")
+        return servers
 
     async def stop(self) -> None:
         if self.busy:
@@ -174,7 +189,7 @@ class Runner:
             for entry in job["entries"]:
                 if entry["state"] in ("waiting", "running"):
                     entry["state"] = "stopped"
-        except (EngineError, MachineError) as err:
+        except (EngineError, MachineError, mcp.McpError) as err:
             job["state"], job["problem"] = "failed", str(err)
         except Exception as err:  # a fault of ours is shown, not lost with the task
             job["state"], job["problem"] = "failed", f"{type(err).__name__}: {err}"
@@ -285,7 +300,20 @@ class Runner:
                               seconds=round(time.monotonic() - start, 1))
 
     # ---------- a SydeBy match ----------
-    async def _match(self, id: int, match: dict, entries: list[dict], voice: dict | None) -> None:
+    def folder(self, id: int) -> Path | None:
+        """Where a match's servers may put files: a folder of its own for each prompt and side, gone with the match."""
+        return self.servers.path.parent / "sydeby" / str(id) if self.servers else None
+
+    @contextlib.asynccontextmanager
+    async def _hands(self, id: int, n: int, i: int, machine: Machine, servers: list[dict]):
+        """The tools for one side's answer to one prompt, fresh each time so no prompt finds what another left."""
+        if not servers:
+            yield None
+            return
+        async with mcp.hands(servers, machine.session, self.folder(id) / f"{n + 1}-{('first', 'second')[i]}") as made:
+            yield made
+
+    async def _match(self, id: int, match: dict, entries: list[dict], voice: dict | None, servers: list[dict]) -> None:
         job, machines = self.job, [self.machine(e["machine"]) for e in entries]
         status = "stopped"
         try:
@@ -309,7 +337,9 @@ class Runner:
                 for n in range(len(match["rungs"])):
                     job["rung"] = n + 1
                     self._say(f"Prompt {n + 1} of {len(match['rungs'])}")
-                    await asyncio.gather(*(self._answer(match, n, i, machines[i], entries[i], voice) for i in (0, 1)))
+                    async with self._hands(id, n, 0, machines[0], servers) as first, self._hands(id, n, 1, machines[1], servers) as second:
+                        await asyncio.gather(*(self._answer(match, n, i, machines[i], entries[i], voice, tools)
+                                               for i, tools in enumerate((first, second))))
                     self.store.save_match(id, self._with_votes(id, match))
             else:
                 for i in order:
@@ -319,10 +349,11 @@ class Runner:
                         job["rung"] = n + 1
                         whose = "" if job["blind"] else f"{entries[i]['model']}, "
                         self._say(f"{whose}prompt {n + 1} of {len(match['rungs'])}")
-                        await self._answer(match, n, i, machines[i], entries[i], voice)
+                        async with self._hands(id, n, i, machines[i], servers) as tools:
+                            await self._answer(match, n, i, machines[i], entries[i], voice, tools)
                         self.store.save_match(id, self._with_votes(id, match))
             status = "done"
-        except (EngineError, MachineError) as err:
+        except (EngineError, MachineError, mcp.McpError) as err:
             status, match["problem"] = "failed", str(err)
             raise
         finally:
@@ -339,6 +370,9 @@ class Runner:
         kept = self.store.match(id)
         for mine, theirs in zip(match["rungs"], kept["rungs"]):
             mine["vote"] = theirs["vote"]
+            for a, b in zip(mine["answers"], theirs["answers"]):
+                if a and b and "tested" in b:
+                    a["tested"] = b["tested"]
         match["revealed"] = kept["revealed"]
         return match
 
@@ -371,20 +405,26 @@ class Runner:
         self._say("Warming up")
         await (await machine.engine()).ask(entry["model"], [{"role": "user", "content": "Say hello."}], max_tokens=16)
 
-    async def _answer(self, match: dict, n: int, i: int, machine: Machine, entry: dict, voice: dict | None) -> None:
+    async def _answer(self, match: dict, n: int, i: int, machine: Machine, entry: dict, voice: dict | None,
+                      hands: mcp.Hands | None) -> None:
         job, options, rung = self.job, match["options"], match["rungs"][n]
-        beat = sydeby.Beat(time.perf_counter)
+        beat, doing = sydeby.Beat(time.perf_counter), [""]
         entry["state"] = "running"
 
         def show(done: bool = False) -> None:
             if job.get("live"):
                 seconds = time.perf_counter() - beat.start
-                job["live"][i] = {"text": beat.text, "thinking": beat.thought > 0 and not beat.text, "seconds": round(seconds, 1),
+                job["live"][i] = {"text": beat.text, "thinking": beat.thought > 0 and not beat.text, "seconds": round(seconds, 1), "doing": doing[0],
                                   "first_s": round(beat.points[0][0] / 1000, 2) if beat.points else None, "done": done}
             self.tell()
 
         def heard(text: str) -> None:
+            doing[0] = ""
             beat.heard(text)
+            show()
+
+        def using(tool: str) -> None:
+            doing[0] = tool
             show()
 
         def thinking(text: str) -> None:
@@ -393,9 +433,18 @@ class Runner:
         show()
         try:
             reply, used = await voices.converse(
-                await machine.engine(), entry["model"], custom.messages(rung), voice, on_text=heard, on_thought=thinking,
+                await machine.engine(), entry["model"], custom.messages(rung), voice, hands=hands, on_text=heard, on_thought=thinking,
+                on_tool=using,
                 max_tokens=options["room"], temperature=options["temperature"], thinking=options["thinking"], seed=options["seed"])
-            rung["answers"][i] = kept(reply, used, rung["checks"]) | {"beat": beat.points}
+            answer = kept(reply, used, rung["checks"]) | {"beat": beat.points}
+            if hands:
+                answer |= {"acts": hands.acts, "tools_s": round(sum(a["seconds"] for a in hands.acts), 1)}
+                folder = self.folder(match["id"]) / f"{n + 1}-{('first', 'second')[i]}"
+                if folder.is_dir() and any(folder.iterdir()):
+                    answer["folder"] = str(folder)
+                if reply.calls_left:
+                    answer["problem"] = f"It was still calling tools after {voices.TOOL_TURNS} rounds, so it was stopped"
+            rung["answers"][i] = answer
         except EngineError as err:
             if err.status == 0:
                 raise

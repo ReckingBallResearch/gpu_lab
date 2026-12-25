@@ -12,6 +12,7 @@ import hmac
 import json
 import math
 import re
+import shutil
 import urllib.parse
 from importlib.resources import files
 from pathlib import Path
@@ -19,7 +20,7 @@ from pathlib import Path
 import aiohttp
 from aiohttp import web
 
-from . import __version__, checks, compare, custom, fit, sydeby, voices
+from . import __version__, checks, compare, custom, fit, mcp, sydeby, voices
 from .benchmarks import Benchmarks
 from .config import ConfigError, Machines, public
 from .engine import EngineError
@@ -33,7 +34,11 @@ LOOK_EVERY = 5.0
 CARD_SIZES = (6, 8, 10, 12, 16, 24, 32, 48, 96)
 TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2", ".svg": "image/svg+xml"}
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; "
-       "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+       "connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+SEALED = ("sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; "
+          "font-src data:; media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+"""The rules of the frame a model's code runs in (web/sealed.html): it's nobody's page, so it can't reach the lab, and it may
+load nothing and send nothing."""
 
 
 class Lab:
@@ -43,7 +48,8 @@ class Lab:
         self.session: aiohttp.ClientSession | None = None
         self.machines: dict[str, Machine] = {}
         self.benchmarks = Benchmarks(folder / "benchmarks")
-        self.runner = Runner(self.store, self.machine, self.tell, self.benchmarks)
+        self.servers = mcp.Servers(folder)
+        self.runner = Runner(self.store, self.machine, self.tell, self.benchmarks, self.servers)
         self.listeners: set[asyncio.Event] = set()
         self.local: dict[str, tuple[list[Pack], list[str]]] = {}
         self._tasks: list[asyncio.Task] = []
@@ -162,7 +168,7 @@ def build(lab: Lab) -> web.Application:
             return web.json_response({"error": str(err)}, status=400)
         except LookupError as err:
             return web.json_response({"error": str(err.args[0]) if err.args else "Not found"}, status=404)
-        except (EngineError, MachineError, aiohttp.ClientError, TimeoutError) as err:
+        except (EngineError, MachineError, mcp.McpError, aiohttp.ClientError, TimeoutError) as err:
             return web.json_response({"error": str(err) or "No answer"}, status=502)
         if not response.prepared:
             response.headers.setdefault("Content-Security-Policy", CSP)
@@ -213,7 +219,10 @@ def build(lab: Lab) -> web.Application:
 
     @routes.get("/web/{name:[a-z0-9./-]+}")
     async def asset(request: web.Request) -> web.Response:
-        return static(request.match_info["name"])
+        response = static(request.match_info["name"])
+        if request.match_info["name"] == "sealed.html":
+            response.headers["Content-Security-Policy"] = SEALED
+        return response
 
     @routes.get("/api/state")
     async def state(request: web.Request) -> web.Response:
@@ -454,6 +463,35 @@ def build(lab: Lab) -> web.Application:
         lab.store.drop(request.match_info["kind"].rstrip("s"), int(request.match_info["id"]))
         return web.json_response({"ok": True})
 
+    # ---------- MCP servers ----------
+    @routes.get("/api/mcp")
+    async def all_servers(request: web.Request) -> web.Response:
+        return web.json_response({"servers": lab.servers.public()})
+
+    @routes.post("/api/mcp")
+    async def keep_server(request: web.Request) -> web.Response:
+        """Add a server or change one. A command is run here, so it's only taken while the lab answers this computer alone."""
+        raw = await body(request)
+        if lab.token and raw.get("where") is not None and mcp.check_server(raw)["command"]:
+            raise ValueError("A server that’s a command can only be added while the lab listens on this computer alone")
+        server, problem = lab.servers.put(raw), ""
+        if raw.get("where") is not None or server["on"] is None:
+            try:
+                await lab.servers.look(lab.session, server["id"])
+            except mcp.McpError as err:
+                problem = str(err)
+        return web.json_response({"id": server["id"], "servers": lab.servers.public(), "problem": problem})
+
+    @routes.post(r"/api/mcp/{id:[a-z0-9]+}/look")
+    async def look_at_server(request: web.Request) -> web.Response:
+        await lab.servers.look(lab.session, request.match_info["id"])
+        return web.json_response({"servers": lab.servers.public()})
+
+    @routes.delete(r"/api/mcp/{id:[a-z0-9]+}")
+    async def drop_server(request: web.Request) -> web.Response:
+        lab.servers.remove(request.match_info["id"])
+        return web.json_response({"servers": lab.servers.public()})
+
     # ---------- SydeBy ----------
     @routes.post("/api/sydeby/start")
     async def match_start(request: web.Request) -> web.Response:
@@ -470,11 +508,21 @@ def build(lab: Lab) -> web.Application:
 
     @routes.post(r"/api/sydeby/{id:\d+}/{do:vote|reveal}")
     async def judge(request: web.Request) -> web.Response:
-        match, raw = lab.store.match(int(request.match_info["id"])), await body(request)
+        raw = await body(request)
+        match = lab.store.match(int(request.match_info["id"]))  # read after waiting: the match may have gone on meanwhile
         if request.match_info["do"] == "vote":
             sydeby.vote(match, raw.get("rung"), raw.get("pick"))
         else:
             match["revealed"] = True
+        lab.store.save_match(match["id"], match)
+        return web.json_response(sydeby.view(match))
+
+    @routes.post(r"/api/sydeby/{id:\d+}/tested")
+    async def tested(request: web.Request) -> web.Response:
+        """How a function did in its tests, run in the page's sealed frame."""
+        raw = await body(request)
+        match = lab.store.match(int(request.match_info["id"]))  # read after waiting: the match may have gone on meanwhile
+        sydeby.tested(match, raw.get("rung"), raw.get("place"), raw.get("results"))
         lab.store.save_match(match["id"], match)
         return web.json_response(sydeby.view(match))
 
@@ -491,6 +539,7 @@ def build(lab: Lab) -> web.Application:
         if match["status"] == "running":
             raise ValueError("That match is still going. Stop it first")
         lab.store.drop_match(match["id"])
+        shutil.rmtree(lab.runner.folder(match["id"]), ignore_errors=True)
         return web.json_response({"ok": True})
 
     app = web.Application(middlewares=[guard], client_max_size=64 << 20)

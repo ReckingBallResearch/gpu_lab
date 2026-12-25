@@ -2,8 +2,9 @@
 
 - **Measure true loss (KLD).** That compares a build with the original's own probabilities, which `basalt-bench --quality`
   does with a reference file. Next: read its output into Results.
-- **Run what a model writes.** Coding benchmarks (HumanEval, SWE-bench) and agent benchmarks need a sealed place with no network,
-  so model-written code can't touch your computer. Until then, code is judged by reading it.
+- **Run Python, or whole projects.** Pages and JavaScript run in a sealed frame. Published coding benchmarks (HumanEval,
+  SWE-bench) and agent benchmarks need a sealed machine of their own, so model-written code can't touch your computer.
+- **Sign in to an MCP server.** One that takes a key works. One that sends you to a web page to sign in doesn't yet.
 - **Judge for you.** A third model could score a SydeBy match, but its taste isn't yours, so its score would have to stand
   beside your votes, never in place of them.
 - **Hold more than two.** SydeBy is two models at a time.

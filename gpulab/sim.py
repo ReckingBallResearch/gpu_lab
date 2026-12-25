@@ -38,7 +38,7 @@ def _samples() -> dict[str, dict]:
     for s in kept:
         r = rungs.get(s["name"])  # when both answers pass, which one it gives is no better or worse
         even = bool(r) and all(passed(c, s["texts"][1]) for c in r["checks"])
-        out[s.get("say") or custom.messages(r)[-1]["content"]] = s | {"even": even}
+        out[s.get("say") or custom.messages(r)[-1]["content"]] = s | {"even": even and r.get("build") != "js"}
     return out
 
 
@@ -88,7 +88,12 @@ class Sim:
         skill = 1 - self.pack(model)["kld"] * 1.1
         known = self.samples.get(words) or self.samples.get(words.split("\n")[-1])
         if known:
-            names = {t["function"]["name"] for t in body.get("tools") or []}
+            names, last = {t["function"]["name"] for t in body.get("tools") or []}, 0
+            for m in body["messages"]:
+                last = 0 if m["role"] == "user" else last + bool(m.get("tool_calls"))
+            steps = known.get("steps") or []
+            if last < len(steps) and all(c["name"] in names for c in steps[last]):
+                return "", [{"name": c["name"], "arguments": json.dumps(c["arguments"])} for c in steps[last]], "tool_calls"
             calls = [c.strip() for c in (known.get("call") or "").split(",") if c.strip() in names]
             if calls and body["messages"][-1]["role"] == "user":
                 return "", [{"name": c, "arguments": "{}"} for c in calls], "tool_calls"

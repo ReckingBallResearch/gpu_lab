@@ -6,15 +6,15 @@ The same model now comes cut to many sizes. [STQ](https://github.com/jesdga95/ba
 model, one file per size of card. A bigger file loses less of the original; a smaller one fits, or runs faster. Published
 figures won't tell you where that balance falls on *your* card, with *your* context length. GPU Lab does, by measuring.
 
-- **Fit** lays every build of a model on a card, before you download anything: what fits whole, what spills into system
-  RAM, and what's too big.
+- **Machines** shows what each one has loaded, and lays every build of a model on a card before you download anything: what
+  fits whole, what spills into system RAM, and what's too big.
 - **Standardize** puts builds through the same speed runs, exam and prompts, one after another, on any of your machines:
-  the raw numbers.
-- **Benchmarks** asks them published tests, like MMLU-Pro and GSM8K, fetched when you want them.
+  the raw numbers. Published tests, like MMLU-Pro and GSM8K, are fetched when you want them. **Results** compares runs
+  question by question, and says when a difference is too small to call.
 - **Custom** builds a prompt of your own step by step and puts it to several models at once.
 - **SydeBy** sends two models up the same ladder of prompts side by side, at the same moment when you have a card for each.
-  You judge the answers, blind if you like, and play them back at true speed.
-- **Results** compares runs question by question, and says when a difference is too small to call.
+  They write, reason, build web pages you can run, pass coding tests, and work with real tools over
+  [MCP](https://modelcontextprotocol.io). You judge the answers, blind if you like, and play them back at true speed.
 
 It's an app with a window of its own. It runs on your computer, sends nothing anywhere, and works with
 [Basalt](https://github.com/jesdga95/basalt) or any server with OpenAI's chat API (llama.cpp, vLLM and others).
@@ -75,7 +75,7 @@ sign-in you already have, so `ssh user@that-machine` must work without asking fo
   On, it swaps builds by itself and puts back what was loaded before, even when you stop halfway. Leave it off on a
   machine other things depend on.
 - **Which file is each model?** Servers give a name, not a file, and the same name can mean different builds on two
-  machines. Say which file it is, or point the lab at Basalt's config file, and Fit and Results can tell them apart.
+  machines. Say which file it is, or point the lab at Basalt's config file, and What fits and Results can tell them apart.
 - **Or read the key from a file** is better than typing the key: it's read when needed and never saved.
 
 ## Standardize: what each test tells you
@@ -98,7 +98,7 @@ model gets the same ones. Two runs are compared only where they differ, with
 The exam compares builds. It isn't a measure of how good a model is in general, and the numbers mean nothing beside
 another benchmark's.
 
-## Benchmarks
+### Benchmarks from the web
 
 Ten to begin with: MMLU-Pro, MMLU, GSM8K, AIME 2026, ARC-Challenge, BIG-Bench Hard, HellaSwag, CommonsenseQA, TruthfulQA and
 IFEval. Each shows its source and its license. **Use another dataset** adds any other from
@@ -108,8 +108,8 @@ IFEval. Each shows its source and its license. **Use another dataset** adds any 
   starts with the shorter one's.
 - **Compare your models with each other, not with a leaderboard.** The lab asks a sample, in its own words, without worked
   examples. Models may also have seen a published test in training.
-- They're marked by what the answer ends on, never by running anything. Coding and agent benchmarks need a sealed place to run
-  what a model writes, so [they aren't here yet](docs/roadmap.md).
+- They're marked by what the answer ends on, never by running anything. For coding and tools, use SydeBy: the published coding
+  and agent benchmarks [aren't here yet](docs/roadmap.md).
 
 ## Custom
 
@@ -119,8 +119,8 @@ The answers come back beside each other. Keep the prompt to use again, or put it
 
 ## SydeBy
 
-Pick two models and a ladder: one of the lab's four (reasoning, writing, everyday work, code), or your own of up to 12 prompts.
-Six to ten, easiest first, show where two models part.
+Pick two models and a ladder: one of the lab's seven (reasoning, writing, everyday work, code, building a page, JavaScript
+with tests, using tools), or your own of up to 12 prompts. Six to ten, easiest first, show where two models part.
 
 - **Names covered.** The sides are shuffled on every prompt, and names and speeds stay hidden until you ask for them. After
   that the votes are closed.
@@ -129,6 +129,37 @@ Six to ten, easiest first, show where two models part.
   that's often. With eight prompts, only eight to nothing is a win. Seven to one could be luck.
 - **Play it back** at true speed or faster, one prompt or all of them. **Fill the window** leaves only the match, for a
   screen recording. **Save it as a page** makes one file that plays anywhere, offline, without your machines' names.
+
+### Code that runs
+
+Two kinds of prompt have an answer you can run, there in the match:
+
+- **A page.** Both models build the same web page, from a counter to a swinging wrecking ball, and **Run both** shows them
+  working side by side.
+- **JavaScript with tests.** Each model writes a function, and the lab tries it on cases with known answers. In a ladder of
+  your own, write a case on each line, like `"1h30m" => 5400`.
+
+What a model writes runs in a sealed frame inside the app: no network, no files, nothing of the lab's or yours. A test that
+goes on too long is stopped. A match saved as a page runs its pages the same way.
+
+### Real tools, over MCP
+
+Under **Tools**, tick what both models may use. They get the same tools and really use them, and the match shows every call
+and what came back.
+
+- **The practice shop** comes with the lab: a made-up bike shop with products, orders and customers. Its ladder has eight
+  jobs with one right answer each. It can't touch anything real.
+- **Connect an MCP server** takes the command that starts it, its address, or the settings another app uses (the
+  `mcpServers` part). At first only the tools the server says just read are on. Switch on others yourself.
+- **Each side gets its own.** Every prompt starts the server afresh for each model. Write `{folder}` in a command where it
+  wants a folder, and each gets an empty one, kept with the match until you delete it:
+
+```bash
+npx -y @modelcontextprotocol/server-filesystem {folder}
+```
+
+A command runs on your computer with your access, so connect only servers you trust, and think before you switch on a tool that
+changes things: a model decides when to use it. Servers that need you to sign in on a web page aren't supported yet; a key is.
 
 ### Both at the same moment
 
@@ -154,12 +185,12 @@ when a model spills into system RAM: at the same moment, both would be sharing i
 
 A voice is a file with an assistant's own instructions, its tools, and some questions for it. Custom and SydeBy can ask any
 model to be that assistant, so you can hear what changes with the model. The tools are never run: a model that calls one gets
-the stand-in result the file gives. [The example](gpulab/data/voice-example.json) is a made-up guesthouse's. Bring yours in with
-**Bring in a voice**. Its instructions stay on this computer, and are left out of everything you save or share.
+the stand-in result the file gives. In SydeBy it can have real tools beside its own.
+[The example](gpulab/data/voice-example.json) is a made-up guesthouse's. Bring yours in with **Bring in a voice**. Its instructions stay on this computer, and are left out of everything you save or share.
 
-## How far to trust Fit
+## How far to trust What fits
 
-Fit is an estimate, and Standardize is the check on it. The sizes come from each file's own header. What a model needs beyond its
+What fits is an estimate, and Standardize is the check on it. The sizes come from each file's own header. What a model needs beyond its
 file (context, drafting, working memory) follows Basalt's documentation, with a margin. Loss (KLD) and "same next word" are
 the figures published in [Basalt's docs](https://github.com/jesdga95/basalt/tree/main/docs), not the lab's own. Each family
 in the app links to its sources.
@@ -173,12 +204,15 @@ gpulab inspect florian862-art/Qwen4-35B-A3B-STQ-Basalt --card 12
 ## Your data
 
 - Everything is in `~/.gpulab`: `machines.json` (readable only by you, since it can hold a key) `lab.db` (runs, matches,
-  prompts, ladders and voices), and `benchmarks` (questions you've fetched).
-- The app goes to the internet only when you ask it to: to look inside a Hugging Face repository, or to fetch a benchmark's
-  questions. It sends the repository's name and nothing else.
+  prompts, ladders and voices), `benchmarks` (questions you've fetched), `mcp.json` (the MCP servers you connect, also
+  readable only by you) and `sydeby` (files a match's models made).
+- The app goes to the internet only when you ask it to: to look inside a Hugging Face repository, to fetch a benchmark's
+  questions (it sends the repository's name and nothing else), or to use an MCP server you connected by its address. What an
+  MCP server does by itself is up to that server.
 - A saved run holds the results, the model and the cards' names. It leaves out your machines' names, your notes, your own
-  prompts and voices, and what the models wrote, so it can be shared. A match saved as a page does have its prompts and
-  answers: that's what it's for. Someone else can open it with **Bring in someone's run**.
+  prompts and voices, and what the models wrote, so it can be shared. Someone else can open it with **Bring in someone's run**.
+- A match saved as a page does have its prompts and answers: that's what it's for. It names the tools each model called, but
+  not what was sent to them or came back, beyond what the answers themselves repeat.
 - The server listens on this computer only. To reach it from another, `gpulab serve --host` needs a token file.
 
 ## Build on it

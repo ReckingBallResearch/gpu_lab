@@ -3,6 +3,8 @@
 import asyncio
 import json
 import re
+import shutil
+import subprocess
 from importlib.resources import files
 
 import pytest
@@ -57,12 +59,64 @@ def test_the_page_knows_every_kind_of_check():
 # ---------- ladders and the example voice ----------
 def test_every_built_in_prompt_has_an_answer_that_passes():
     ladders = sydeby.built_in()
-    assert len(ladders) == 4 and all(6 <= len(one["rungs"]) <= 10 for one in ladders)
+    assert len(ladders) == 7 and all(6 <= len(one["rungs"]) <= 10 for one in ladders)
     for r in (r for one in ladders for r in one["rungs"]):
-        assert r["checks"] and all(passed(c, SAMPLES[r["name"]]["texts"][0]) for c in r["checks"]), r["name"]
+        used = [c["name"] for step in SAMPLES[r["name"]].get("steps", []) for c in step]
+        assert r["checks"] and all(passed(c, SAMPLES[r["name"]]["texts"][0], used) for c in r["checks"]), r["name"]
     for q in voices.example()["questions"]:
         s = SAMPLES[q["name"]]
         assert all(passed(c, s["texts"][0], (s["call"] or "").split(", ") if s["call"] else []) for c in q["checks"]), q["name"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node to run JavaScript")
+def test_the_worked_functions_pass_their_own_tests():
+    script = """const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), bad = [];
+for (const { code, fn, tests } of JSON.parse(require("fs").readFileSync(0))) {
+  const made = new Function(`${code}\\nreturn ${fn};`)();
+  for (const t of tests) { let got, threw = false; try { got = made(...structuredClone(t.args)); } catch { threw = true; }
+    if (t.throws ? !threw : threw || !same(got, t.want)) bad.push([fn, t.args, threw || got]); } }
+console.log(JSON.stringify(bad));"""
+    rungs = [r for one in sydeby.built_in() for r in one["rungs"] if r.get("build") == "js"]
+    asked = [{"code": re.search(r"```\w+\n(.*?)```", SAMPLES[r["name"]]["texts"][0], re.DOTALL)[1], "fn": r["fn"], "tests": r["tests"]} for r in rungs]
+    done = subprocess.run(["node", "-e", script], check=False, input=json.dumps(asked), capture_output=True, text=True, timeout=30)
+    assert len(rungs) == 8 and done.stdout.strip() == "[]", done.stdout + done.stderr
+
+
+def test_what_a_coding_task_can_be():
+    good = {"task": "Add", "build": "js", "fn": "add", "tests": [{"args": [1, 2], "want": 3}, {"args": [], "throws": True, "note": "x"}]}
+    made = custom.part(good)
+    assert made["tests"] == [{"args": [1, 2], "want": 3}, {"args": [], "throws": True}] and "tests" not in custom.part({"task": "x", "build": "page", "tests": [1]})
+    assert "build" not in custom.part({"task": "x"}) and custom.mark(custom.test(good)) != custom.mark(custom.test({**good, "fn": "sum"}))
+    for change in ({"build": "python"}, {"fn": "a; steal()"}, {"fn": ""}, {"tests": []}, {"tests": [{"args": 1, "want": 1}]}, {"tests": [{"args": []}]},
+                   {"tests": [{"args": [], "want": 1, "throws": True}]}, {"tests": [{"args": [], "want": 1}] * 41}):
+        with pytest.raises(ValueError):
+            custom.part({**good, **change})
+
+
+async def test_the_page_s_test_results_are_kept_on_the_right_side(pair, store):  # noqa: F811
+    runner, ladder = Runner(store, lambda id: pair), {"rungs": [{"task": "Add", "build": "js", "fn": "add", "tests": [{"args": [1], "want": 1}] * 2}]}
+    job = runner.start_match(sides("qwen4-nvfp4", "glimmer-3.50"), ladder, {"room": 30, "blind": True})
+    await finish(runner)
+    match = store.match(job["match"])
+    match["rungs"][0]["flip"] = True
+    sydeby.tested(match, 0, 0, [{"ok": True, "got": "1"}, {"ok": 1, "got": "2" * 999}])
+    assert [("tested" in a) for a in match["rungs"][0]["answers"]] == [False, True] and "tested" in sydeby.view(match)["rungs"][0]["answers"][0]
+    assert [t["ok"] for t in match["rungs"][0]["answers"][1]["tested"]] == [True, False] and len(match["rungs"][0]["answers"][1]["tested"][1]["got"]) == 300
+    match["revealed"] = True
+    assert sydeby.view(match)["tally"]["worked"] == [0, 1] and sydeby.view(match)["tally"]["tested"] == [0, 2]
+    for rung, place, results in ((1, 0, []), (0, 2, []), (0, 0, [{"ok": True}]), (0, 0, "x"), (0, True, [{}, {}])):
+        with pytest.raises(ValueError):
+            sydeby.tested(match, rung, place, results)
+
+
+async def test_a_model_s_code_is_sealed_off(lab, session):  # noqa: F811
+    async with session.get(lab.url + "/web/sealed.html") as r:
+        rules = r.headers["Content-Security-Policy"]
+    assert "sandbox allow-scripts;" in rules and "allow-same-origin" not in rules and "default-src 'none'" in rules and "connect-src" not in rules
+    async with session.get(lab.url + "/") as r:
+        assert "frame-src 'self'" in r.headers["Content-Security-Policy"] and "unsafe-inline' blob" not in r.headers["Content-Security-Policy"]
+    script = files("gpulab").joinpath("web/replay.js").read_text("utf-8")
+    assert script.count('el("iframe"') == 1 and 'sandbox: "allow-scripts"' in script
 
 
 def test_the_sums_in_the_ladders():
@@ -183,7 +237,7 @@ async def test_a_benchmark_is_fetched_once_and_compared(tmp_path, hugging_face, 
     runner = Runner(store, lambda id: machine, benchmarks=bench)
     runner.start([{"machine": "m1", "model": m} for m in ("big", "small")], ["benchmarks"], {"benchmarks": [{"id": added["id"], "count": 40}]})
     job = await finish(runner)
-    assert job["state"] == "done" and job["kind"] == "benchmarks", job
+    assert job["state"] == "done" and job["kind"] == "standard", job
     run = store.all()[0]
     said = run["headlines"]["benchmarks"][added["id"]]
     assert said["asked"] == 40 and 0 < said["right"] < 40
@@ -267,7 +321,7 @@ async def test_a_blind_match_tells_nothing_until_it_s_judged(pair, store):  # no
     seen = sydeby.view(kept)
     assert seen["tally"] is None and {s["model"] for s in seen["sides"]} == {"glimmer-3.50", "qwen4-nvfp4"} and all(set(s) == {"model"} for s in seen["sides"])
     for r in seen["rungs"]:
-        assert r["order"] is None and all(set(a) <= {"text", "passed", "cut", "problem"} for a in r["answers"])
+        assert r["order"] is None and all(set(a) <= {"text", "passed", "cut", "problem", "tested"} for a in r["answers"])
     with pytest.raises(ValueError):
         sydeby.vote(kept, 0, "best")
     for i, r in enumerate(kept["rungs"]):  # vote for the second model each time, wherever it was put
@@ -353,7 +407,7 @@ async def test_a_visit_to_the_new_parts(lab, session):  # noqa: F811
     said = await post("/api/custom/preview", {"task": "Hello", "role": "Be brief.", "voice": voice["id"]})
     assert said["messages"][0]["content"].endswith("Be brief.") and said["tools"][0] == "set_lights"
     ladders = await get("/api/ladders")
-    assert ladders["voices"][0]["voice"] == voice["id"] and len(ladders["built"]) == 4
+    assert ladders["voices"][0]["voice"] == voice["id"] and len(ladders["built"]) == 7
     mine = await post("/api/ladders", {"name": "Mine", "rungs": [{"task": "One"}]})
     await post("/api/ladders", {"id": mine["id"], "name": "Mine still", "rungs": [{"task": "One"}, {"task": "Two"}]})
     ladder = json.loads(await get_text(session, lab.url + f"/api/ladders/{mine['id']}/file"))

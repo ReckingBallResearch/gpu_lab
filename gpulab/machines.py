@@ -16,6 +16,7 @@ import socket
 import subprocess
 import time
 import urllib.parse
+from collections import deque
 from pathlib import Path
 
 import aiohttp
@@ -147,6 +148,8 @@ class Machine:
     def __init__(self, config: dict, session: aiohttp.ClientSession) -> None:
         self.config, self.session = config, session
         self._tunnel: asyncio.subprocess.Process | None = None
+        self._heard: deque[str] = deque(maxlen=20)  # what the tunnel's ssh said lately
+        self._ears: asyncio.Task | None = None
         self._engine: Engine | None = None
         self._lock = asyncio.Lock()
         self._files: dict[str, str] | None = None
@@ -171,16 +174,18 @@ class Machine:
             here = s.getsockname()[1]
         try:
             self._tunnel = await asyncio.create_subprocess_exec(
-                *SSH, "-N", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15",
+                *SSH, "-N", "-o", "LogLevel=INFO", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15",
                 "-L", f"127.0.0.1:{here}:{url.hostname}:{port}", "--", self.config["ssh"],
                 stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
                 **QUIET)
         except OSError as err:
             raise MachineError(f"ssh can't be run: {err}") from None
+        self._heard.clear()
+        self._ears = asyncio.create_task(self._listen(self._tunnel.stderr))
         for _ in range(100):
             if self._tunnel.returncode is not None:
-                said = (await self._tunnel.stderr.read()).decode("utf-8", "replace").strip().splitlines()
-                raise MachineError(f"SSH to {self.config['ssh']} failed: {said[-1] if said else 'no reason given'}")
+                await self._ears
+                raise MachineError(f"SSH to {self.config['ssh']} failed: {self._heard[-1] if self._heard else 'no reason given'}")
             try:
                 _, writer = await asyncio.open_connection("127.0.0.1", here)
                 writer.close()
@@ -189,6 +194,31 @@ class Machine:
                 await asyncio.sleep(0.1)
         await self.close()
         raise MachineError(f"SSH to {self.config['ssh']} didn't connect in 10 s")
+
+    async def _listen(self, stderr: asyncio.StreamReader) -> None:
+        """Keep up with the tunnel's ssh for as long as it runs: it says why a connection wasn't passed on, and would stop
+        at a full pipe if nobody read it."""
+        while line := await stderr.readline():
+            if said := line.decode("utf-8", "replace").strip():
+                self._heard.append(said)
+
+    async def _why(self, err: Exception) -> str:
+        """What went wrong, in terms of what the owner typed: never the tunnel's own address, which means nothing to them."""
+        said, status = str(err), getattr(err, "status", 0)
+        if status == 401:
+            if not self._engine or not self._engine.headers:
+                return "It asks for a key and none is set. Choose Edit, and give the key or the file it's in"
+            return f"{said}. It was sent " + ("the key saved here" if self.config["key"] else f"what {self.config['key_path']} holds")
+        if status or not self.config["ssh"] or not isinstance(err, EngineError):
+            return said
+        await asyncio.sleep(0.3)  # ssh's own words can come just after the connection drops
+        there, name = urllib.parse.urlsplit(self.config["url"]).netloc, self.config["ssh"]
+        refused = next((h for h in reversed(self._heard) if "open failed" in h), "")
+        if "prohibited" in refused:
+            return f"SSH to {name} works, but that machine doesn't allow tunnels (AllowTcpForwarding in its sshd_config)"
+        if refused:
+            return f"SSH to {name} works, but nothing answers at {there} on that machine. Check the address, and that the server is running"
+        return said.replace(urllib.parse.urlsplit(self._engine.url).netloc, f"{there} through {name}") if self._engine else said
 
     async def _key(self) -> str:
         path = self.config["key_path"]
@@ -223,6 +253,9 @@ class Machine:
                 await asyncio.wait_for(tunnel.wait(), 3)
             except TimeoutError:
                 tunnel.kill()
+        if self._ears is not None:
+            self._ears.cancel()
+            self._ears = None
 
     async def files(self) -> dict[str, str]:
         """Which file each model is: the server's own config when its path is given, then what the owner said."""
@@ -273,11 +306,12 @@ class Machine:
                 m["file"] = files.get(m["name"]) or (m["name"] if m["name"].endswith((".basalt", ".gguf")) else "")
             owner = next((m["owner"] for m in models if m["owner"]), "")
             seen = await self.cards()
+            self._heard.clear()
             self.state = {"ok": True, "error": "", "note": note, "at": time.time(),
                           "engine": {"basalt": "Basalt", "vllm": "vLLM", "llamacpp": "llama.cpp"}.get(owner, owner),
                           "can_load": owner == "basalt" and self.config["may_load"], "models": models, **seen}
         except (EngineError, MachineError) as err:
-            self.state = {**self.state, "ok": False, "error": str(err), "at": time.time()}
+            self.state = {**self.state, "ok": False, "error": await self._why(err), "at": time.time()}
         return self.state
 
     async def load(self, model: str, say=None) -> None:

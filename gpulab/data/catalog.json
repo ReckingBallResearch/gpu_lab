@@ -1,0 +1,183 @@
+{
+ "read": "2026-12-24",
+ "note": "Sizes were read from each file's own header on Hugging Face. Quality figures (KLD, top-1, PPL ratio against the BF16 original) are the ones published in Basalt's documentation, not measured by GPU Lab.",
+ "families": [
+  {
+   "id": "qwen4-35b-a3b",
+   "name": "Qwen4-35B-A3B",
+   "match": "^Qwen4-35B-A3B",
+   "spills": true,
+   "max_context": 1048576,
+   "cut": "experts",
+   "cut_name": "Experts",
+   "fixed_gib": 4.5,
+   "fixed_note": "About 4.5 GiB beside the experts, with the DFlash 2 drafter and before the context.",
+   "kv_kib": {
+    "fp16": 20.0,
+    "int8": 10.6,
+    "nvfp4": 5.6
+   },
+   "kv_note": "Worked out from the model's shape: 10 attention layers, 2 key-value heads of 256.",
+   "disk_note": "Its 10.7 GiB n-gram table stays on the SSD and isn't drawn.",
+   "sources": [
+    "https://github.com/jesdga95/basalt/blob/main/docs/models/qwen4-35b-a3b.md#community-stq-packs",
+    "https://github.com/jesdga95/basalt/blob/main/docs/precision/qwen4-35b-a3b.md#stq-packs"
+   ]
+  },
+  {
+   "id": "muse-glimmer-1.5-30b",
+   "name": "Muse Glimmer 1.5 30B",
+   "match": "^Muse-Glimmer-1\\.5-30B",
+   "spills": false,
+   "max_context": 1048576,
+   "cut": "stq",
+   "cut_name": "Weights",
+   "fixed_gib": 4.3,
+   "fixed_note": "Output head 1.41 GiB, DFlash 2 drafter 1.74 GiB and window caches 0.15 GiB, plus 1 GiB allowed for the engine (our allowance).",
+   "kv_kib": {
+    "fp16": 13.0,
+    "int8": 6.9,
+    "fp8": 6.5,
+    "nvfp4": 3.7
+   },
+   "kv_note": "Basalt's figure for its 13 global layers.",
+   "disk_note": "Its image encoder waits in RAM and isn't drawn.",
+   "sources": [
+    "https://github.com/jesdga95/basalt/blob/main/docs/models/museglimmer.md#stq-packs",
+    "https://github.com/jesdga95/basalt/blob/main/docs/precision/museglimmer.md#stq-packs"
+   ]
+  }
+ ],
+ "packs": [
+  {
+   "file": "Qwen4-35B-A3B-STQ-2.000bpw-6GB-8GB.basalt",
+   "family": "qwen4-35b-a3b",
+   "quant": "STQ",
+   "bpw": 2.0,
+   "bytes": 24484660676,
+   "cut_bytes": 8210350080,
+   "tier": "6 to 8 GB",
+   "kld": 0.2624,
+   "top1": 87.32,
+   "ppl": 1.2834,
+   "repo": "florian862-art/Qwen4-35B-A3B-STQ-Basalt"
+  },
+  {
+   "file": "Qwen4-35B-A3B-STQ-2.500bpw-8GB.basalt",
+   "family": "qwen4-35b-a3b",
+   "quant": "STQ",
+   "bpw": 2.5,
+   "bytes": 26497926593,
+   "cut_bytes": 10223616000,
+   "tier": "8 GB",
+   "kld": 0.1656,
+   "top1": 90.15,
+   "ppl": 1.1584,
+   "repo": "florian862-art/Qwen4-35B-A3B-STQ-Basalt"
+  },
+  {
+   "file": "Qwen4-35B-A3B-STQ-2.750bpw-12GB.basalt",
+   "family": "qwen4-35b-a3b",
+   "quant": "STQ",
+   "bpw": 2.75,
+   "bytes": 27504559555,
+   "cut_bytes": 11230248960,
+   "tier": "12 GB",
+   "kld": 0.1334,
+   "top1": 91.14,
+   "ppl": 1.1199,
+   "repo": "florian862-art/Qwen4-35B-A3B-STQ-Basalt"
+  },
+  {
+   "file": "Qwen4-35B-A3B-STQ-3.000bpw-16GB.basalt",
+   "family": "qwen4-35b-a3b",
+   "quant": "STQ",
+   "bpw": 3.0,
+   "bytes": 28511192485,
+   "cut_bytes": 12236881920,
+   "tier": "16 GB",
+   "kld": 0.1117,
+   "top1": 91.95,
+   "ppl": 1.0928,
+   "repo": "florian862-art/Qwen4-35B-A3B-STQ-Basalt"
+  },
+  {
+   "file": "Qwen4-35B-A3B-STQ-4.000bpw-24GB.basalt",
+   "family": "qwen4-35b-a3b",
+   "quant": "STQ",
+   "bpw": 4.0,
+   "bytes": 32537724296,
+   "cut_bytes": 16263413760,
+   "tier": "16 to 24 GB",
+   "kld": 0.0628,
+   "top1": 94.03,
+   "ppl": 1.0384,
+   "repo": "florian862-art/Qwen4-35B-A3B-STQ-Basalt"
+  },
+  {
+   "file": "Qwen4-35B-A3B-NVFP4.basalt",
+   "family": "qwen4-35b-a3b",
+   "quant": "NVFP4",
+   "bpw": 4.5,
+   "bytes": 34384266513,
+   "cut_bytes": 18119557120,
+   "tier": "16 GB and up",
+   "kld": 0.0721,
+   "top1": 93.71,
+   "ppl": 1.0473,
+   "repo": "jesdga/Qwen4-35B-A3B-Basalt"
+  },
+  {
+   "file": "Muse-Glimmer-1.5-30B-STQ-2.00bpw-Attn2.50.basalt",
+   "family": "muse-glimmer-1.5-30b",
+   "quant": "STQ",
+   "bpw": 2.09,
+   "bytes": 11735059552,
+   "cut_bytes": 6578896896,
+   "tier": "12 GB",
+   "kld": 0.2489,
+   "top1": 84.9,
+   "ppl": 1.3121,
+   "repo": "florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt"
+  },
+  {
+   "file": "Muse-Glimmer-1.5-30B-STQ-2.50bpw-Attn3.00.basalt",
+   "family": "muse-glimmer-1.5-30b",
+   "quant": "STQ",
+   "bpw": 2.59,
+   "bytes": 13305826627,
+   "cut_bytes": 8151629824,
+   "tier": "12 GB text only, 16 GB",
+   "kld": 0.1201,
+   "top1": 89.61,
+   "ppl": 1.1404,
+   "repo": "florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt"
+  },
+  {
+   "file": "Muse-Glimmer-1.5-30B-STQ-3.00bpw-Attn3.50.basalt",
+   "family": "muse-glimmer-1.5-30b",
+   "quant": "STQ",
+   "bpw": 3.09,
+   "bytes": 14878690804,
+   "cut_bytes": 9724362752,
+   "tier": "16 GB",
+   "kld": 0.0638,
+   "top1": 92.43,
+   "ppl": 1.0689,
+   "repo": "florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt"
+  },
+  {
+   "file": "Muse-Glimmer-1.5-30B-STQ-3.50bpw-Attn4.00.basalt",
+   "family": "muse-glimmer-1.5-30b",
+   "quant": "STQ",
+   "bpw": 3.59,
+   "bytes": 16449457670,
+   "cut_bytes": 11294965760,
+   "tier": "24 GB, or two 16 GB",
+   "kld": 0.0353,
+   "top1": 94.27,
+   "ppl": 1.0386,
+   "repo": "florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt"
+  }
+ ]
+}

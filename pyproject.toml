@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gpulab"
+version = "0.1.0"
+description = "GPU Lab: find out which build of a language model is best on the graphics card you own."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Recking Ball Research" }]
+dependencies = [
+    "aiohttp>=3.10,<4",
+    # The app's own window: the system's web view on a Mac or Windows. Linux has none everywhere, so there it's an extra.
+    "pywebview>=6,<7; sys_platform == 'darwin' or sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+window = ["pywebview[qt]>=6,<7"]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.6"]
+
+[project.scripts]
+gpulab = "gpulab.cli:main"
+
+[project.gui-scripts]
+gpulab-app = "gpulab.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["gpulab"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+ignore = ["ISC004", "SIM905", "TRY004"]

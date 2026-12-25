@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.11", "3.13"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e ".[dev]"
+      - run: ruff check gpulab tests
+      - run: pytest
+
+  # The app as a person gets it: installed from the package, in its real window, and opened by a click on its icon.
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libnss3 libasound2t64
+          python -m pip install ".[window]"
+          QTWEBENGINE_DISABLE_SANDBOX=1 xvfb-run -a python tests/window_check.py
+      - if: runner.os != 'Linux'
+        run: python -m pip install .
+      - if: runner.os != 'Linux'
+        run: python tests/window_check.py
+      - run: gpulab install
+      - name: Open it from its icon (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          SECONDS=0
+          open "$HOME/Applications/GPU Lab.app"
+          for i in $(seq 40); do
+            if curl --silent --fail http://127.0.0.1:8710/api/state >/dev/null; then echo "Answered after $SECONDS s"; exit 0; fi
+            sleep 0.5
+          done
+          echo "No answer after $SECONDS s. What it was doing:"
+          ps -axo pid,etime,time,command | grep -i "[g]pulab" || echo "It isn't running"
+          for pid in $(pgrep -f gpulab-app); do vmmap -summary "$pid" | grep "Code Type"; sample "$pid" 2 -mayDie | head -80; done
+          exit 1
+      - name: Open it from its icon (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process (Join-Path ([Environment]::GetFolderPath('Programs')) 'GPU Lab.lnk')
+          curl.exe --silent --show-error --fail --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8710/api/state

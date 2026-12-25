@@ -11,6 +11,7 @@ import asyncio
 import hmac
 import json
 import math
+import re
 import urllib.parse
 from importlib.resources import files
 from pathlib import Path
@@ -18,14 +19,15 @@ from pathlib import Path
 import aiohttp
 from aiohttp import web
 
-from . import __version__, compare, fit
+from . import __version__, checks, compare, custom, fit, sydeby, voices
+from .benchmarks import Benchmarks
 from .config import ConfigError, Machines, public
 from .engine import EngineError
 from .machines import Machine, MachineError
 from .packs import Pack, PackError, from_hugging_face
 from .runner import Runner
 from .store import Store, accept, brief, export
-from .trials import registry
+from .trials import exam, registry
 
 LOOK_EVERY = 5.0
 CARD_SIZES = (6, 8, 10, 12, 16, 24, 32, 48, 96)
@@ -40,7 +42,8 @@ class Lab:
         self.hosts = {"127.0.0.1", "localhost", "::1", *hosts}
         self.session: aiohttp.ClientSession | None = None
         self.machines: dict[str, Machine] = {}
-        self.runner = Runner(self.store, self.machine, self.tell)
+        self.benchmarks = Benchmarks(folder / "benchmarks")
+        self.runner = Runner(self.store, self.machine, self.tell, self.benchmarks)
         self.listeners: set[asyncio.Event] = set()
         self.local: dict[str, tuple[list[Pack], list[str]]] = {}
         self._tasks: list[asyncio.Task] = []
@@ -82,7 +85,7 @@ class Lab:
     # ---------- what the page shows ----------
     def state(self) -> dict:
         return {"version": __version__, "machines": [{**public(m.config), "now": m.state} for m in self.machines.values()],
-                "job": self.runner.job, "busy": self.runner.busy,
+                "job": self.runner.job, "busy": self.runner.busy, "fetching": self.benchmarks.fetching,
                 "tests": [{"id": k, "name": m.NAME, "what": m.WHAT} for k, m in registry().items()]}
 
     def packs(self, card: float, context: int, kv: str) -> dict:
@@ -109,6 +112,20 @@ class Lab:
         return {"card": card, "context": context, "kv": kv, "packs": rows, "read": catalog["read"], "note": catalog["note"],
                 "families": [{k: f[k] for k in ("id", "name", "cut_name", "sources", "spills")} for f in catalog["families"]],
                 "problems": [p for _, problems in self.local.values() for p in problems], "sizes": CARD_SIZES}
+
+
+    def ladders(self) -> dict:
+        said = [sydeby.of_voice(v["id"], v) for v in self.store.saved("voice")]
+        return {"built": sydeby.built_in(), "saved": self.store.saved("ladder"), "voices": [v for v in said if v], "most": sydeby.RUNGS}
+
+    def questions(self, of: str) -> dict[str, dict]:
+        """A test's questions by their ids, to read beside the answers."""
+        if of == "exam":
+            return {q["id"]: {"prompt": q["prompt"], "want": json.dumps(q["answer"]) if isinstance(q["answer"], dict) else str(q["answer"])}
+                    for q in exam.questions(max(exam.SIZES.values()))}
+        said = {q["id"]: q for q in self.benchmarks.questions(of, 1 << 20)}
+        return {id: {"prompt": q["prompt"], "want": ", ".join(str(c["value"]) for c in q["checks"] if c["kind"] != "follows")}
+                for id, q in said.items()}
 
 
 def number(value: str | None, default: float, low: float, high: float) -> float:
@@ -168,6 +185,18 @@ def build(lab: Lab) -> web.Application:
             return [int(i) for i in request.query.get("ids", "").split(",") if i]
         except ValueError:
             raise ValueError("ids are run numbers, separated by commas") from None
+
+    def some(request: web.Request) -> list[dict]:
+        picked = [lab.store.get(i) for i in ids(request)[:8]]
+        if not picked:
+            raise ValueError("Pick at least one run")
+        return picked
+
+    def download(text: str, type_: str, name: str) -> web.Response:
+        return web.Response(text=text, content_type=type_, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    def filename(name: str) -> str:
+        return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60] or "ladder"
 
     @routes.get("/")
     async def index(request: web.Request) -> web.Response:
@@ -321,17 +350,21 @@ def build(lab: Lab) -> web.Application:
     @routes.get("/api/compare")
     async def compared(request: web.Request) -> web.Response:
         """Runs side by side. The first is what the others are measured from."""
-        picked = [lab.store.get(i) for i in ids(request)[:8]]
-        if not picked:
-            raise ValueError("Pick at least one run")
-        return web.json_response({"runs": picked, "against": compare.against(picked[0], picked[1:])})
+        picked = some(request)
+        return web.json_response({"runs": picked, "against": compare.against(picked[0], picked[1:]),
+                                  "answers": compare.kinds_of_answer(picked)})
+
+    @routes.get("/api/answers")
+    async def answers(request: web.Request) -> web.Response:
+        """One test's questions, with what each run said: the ones they disagree on first."""
+        of = request.query.get("of", "exam")
+        return web.json_response({"answers": compare.answers(some(request), of, lab.questions(of))})
 
     @routes.get("/api/export")
     async def exported(request: web.Request) -> web.Response:
         kind, wanted = request.query.get("as", "json"), ids(request)
         text, type_ = export([lab.store.get(i) for i in wanted] if wanted else lab.store.all(), kind)
-        return web.Response(text=text, content_type=type_,
-                            headers={"Content-Disposition": f'attachment; filename="gpulab-runs.{kind}"'})
+        return download(text, type_, f"gpulab-runs.{kind}")
 
     @routes.post("/api/import")
     async def imported(request: web.Request) -> web.Response:
@@ -340,6 +373,125 @@ def build(lab: Lab) -> web.Application:
             raise ValueError("That file holds no GPU Lab runs")
         new = [lab.store.add(r) for r in [accept(r) for r in raw]]
         return web.json_response({"added": len(new)})
+
+    # ---------- benchmarks from the web ----------
+    @routes.get("/api/benchmarks")
+    async def listed(request: web.Request) -> web.Response:
+        return web.json_response({"benchmarks": lab.benchmarks.listed()})
+
+    @routes.post("/api/benchmarks/look")
+    async def look_inside(request: web.Request) -> web.Response:
+        raw = await body(request)
+        return web.json_response(await lab.benchmarks.look(lab.session, *(str(raw.get(k) or "") for k in ("dataset", "config", "split"))))
+
+    @routes.post("/api/benchmarks")
+    async def add_benchmark(request: web.Request) -> web.Response:
+        return web.json_response(await lab.benchmarks.add(lab.session, await body(request)))
+
+    @routes.post(r"/api/benchmarks/{id:[a-z0-9-]+}/fetch")
+    async def fetch_benchmark(request: web.Request) -> web.Response:
+        count = int(custom.number(await body(request), "count", 100, 1, 1000))
+        return web.json_response({"have": await lab.benchmarks.fetch(lab.session, request.match_info["id"], count, lab.tell)})
+
+    @routes.delete(r"/api/benchmarks/{id:own-[a-z0-9]+}")
+    async def drop_benchmark(request: web.Request) -> web.Response:
+        lab.benchmarks.remove(request.match_info["id"])
+        return web.json_response({"ok": True})
+
+    # ---------- prompts of your own, ladders and voices ----------
+    @routes.get("/api/custom")
+    async def customs(request: web.Request) -> web.Response:
+        return web.json_response({"saved": lab.store.saved("custom"), "checks": checks.KINDS, "counted": checks.COUNTED})
+
+    @routes.post("/api/custom")
+    async def keep_custom(request: web.Request) -> web.Response:
+        raw = await body(request)
+        one, id = custom.test(raw), raw.get("id")
+        return web.json_response({"id": lab.store.keep("custom", one["name"], one, id if isinstance(id, int) else None)})
+
+    @routes.post("/api/custom/preview")
+    async def preview(request: web.Request) -> web.Response:
+        """What would be sent, word for word."""
+        one = custom.test(await body(request))
+        voice = lab.store.one_saved("voice", one["voice"]) if one["voice"] is not None else None
+        return web.json_response({"messages": voices.speak(custom.messages(one), voice),
+                                  "tools": [t["function"]["name"] for t in (voice or {}).get("tools", [])]})
+
+    @routes.get("/api/ladders")
+    async def all_ladders(request: web.Request) -> web.Response:
+        return web.json_response(lab.ladders())
+
+    @routes.post("/api/ladders")
+    async def keep_ladder(request: web.Request) -> web.Response:
+        raw = await body(request)
+        one = sydeby.ladder(raw)
+        id = raw.get("id")  # a built-in's or a voice's is a word: a changed one is kept as a new ladder
+        return web.json_response({"id": lab.store.keep("ladder", one["name"], one, id if isinstance(id, int) else None)})
+
+    @routes.get(r"/api/ladders/{id:[a-z0-9-]+}/file")
+    async def ladder_file(request: web.Request) -> web.Response:
+        every = lab.ladders()
+        one = next((x for x in [*every["built"], *every["saved"]] if str(x["id"]) == request.match_info["id"]), None)
+        if one is None:
+            raise LookupError("There's no such ladder")
+        text = json.dumps({"format": "gpulab-ladder/1", **sydeby.ladder(one)}, indent=1, ensure_ascii=False)
+        return download(text, "application/json", f"{filename(one['name'])}.json")
+
+    @routes.get("/api/voices")
+    async def all_voices(request: web.Request) -> web.Response:
+        return web.json_response({"voices": [voices.brief(v["id"], v) for v in lab.store.saved("voice")]})
+
+    @routes.post("/api/voices")
+    async def keep_voice(request: web.Request) -> web.Response:
+        """A voice's file. One of the same name is replaced, so an assistant's new export takes its old one's place."""
+        one = voices.voice(await body(request))
+        old = next((v["id"] for v in lab.store.saved("voice") if v["name"] == one["name"]), None)
+        id = lab.store.keep("voice", one["name"], one, old)
+        return web.json_response(voices.brief(id, one) | {"replaced": old is not None})
+
+    @routes.delete(r"/api/{kind:custom|ladders|voices}/{id:\d+}")
+    async def drop_saved(request: web.Request) -> web.Response:
+        lab.store.drop(request.match_info["kind"].rstrip("s"), int(request.match_info["id"]))
+        return web.json_response({"ok": True})
+
+    # ---------- SydeBy ----------
+    @routes.post("/api/sydeby/start")
+    async def match_start(request: web.Request) -> web.Response:
+        raw = await body(request)
+        return web.json_response(lab.runner.start_match(raw.get("sides"), raw.get("ladder"), raw.get("options") or {}))
+
+    @routes.get("/api/sydeby")
+    async def matches(request: web.Request) -> web.Response:
+        return web.json_response({"matches": [sydeby.brief(m) for m in lab.store.matches()]})
+
+    @routes.get(r"/api/sydeby/{id:\d+}")
+    async def one_match(request: web.Request) -> web.Response:
+        return web.json_response(sydeby.view(lab.store.match(int(request.match_info["id"]))))
+
+    @routes.post(r"/api/sydeby/{id:\d+}/{do:vote|reveal}")
+    async def judge(request: web.Request) -> web.Response:
+        match, raw = lab.store.match(int(request.match_info["id"])), await body(request)
+        if request.match_info["do"] == "vote":
+            sydeby.vote(match, raw.get("rung"), raw.get("pick"))
+        else:
+            match["revealed"] = True
+        lab.store.save_match(match["id"], match)
+        return web.json_response(sydeby.view(match))
+
+    @routes.get(r"/api/sydeby/{id:\d+}/page")
+    async def match_page(request: web.Request) -> web.Response:
+        match = lab.store.match(int(request.match_info["id"]))
+        if match["status"] == "running" or not match["revealed"]:
+            raise ValueError("Finish judging this match first: its page has the names on it")
+        return download(sydeby.page(match), "text/html", f"sydeby-{filename(match['ladder']['name'])}-{match['id']}.html")
+
+    @routes.delete(r"/api/sydeby/{id:\d+}")
+    async def drop_match(request: web.Request) -> web.Response:
+        match = lab.store.match(int(request.match_info["id"]))
+        if match["status"] == "running":
+            raise ValueError("That match is still going. Stop it first")
+        lab.store.drop_match(match["id"])
+        return web.json_response({"ok": True})
 
     app = web.Application(middlewares=[guard], client_max_size=64 << 20)
     app.add_routes(routes)

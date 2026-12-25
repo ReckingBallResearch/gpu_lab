@@ -45,7 +45,7 @@ async def test_stopping_ends_it_there_and_puts_the_model_back(machine, sim, stor
     runner.start([{"machine": "m1", "model": "small"}, {"machine": "m1", "model": "big"}], ["exam"], {})
     while runner.job["done"] < 2:
         await asyncio.sleep(0.02)
-    with pytest.raises(ValueError, match="already running"):
+    with pytest.raises(ValueError, match="running already"):
         runner.start([{"machine": "m1", "model": "big"}], ["exam"], {})
     await runner.stop()
     assert runner.job["state"] == "stopped" and not runner.busy and sim.loaded == "big"

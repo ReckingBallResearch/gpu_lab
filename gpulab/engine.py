@@ -109,7 +109,7 @@ class Engine:
     async def ask(self, model: str, messages: list[dict], *, max_tokens: int, thinking: str = "off",
                   temperature: float = 0.0, seed: int | None = None, tools: list | None = None,
                   logprobs: bool = False, on_text: Callable[[str], None] | None = None,
-                  timeout: float = 1800.0) -> Reply:
+                  on_thought: Callable[[str], None] | None = None, timeout: float = 1800.0) -> Reply:
         body: dict = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature,
                       "stream": True, "stream_options": {"include_usage": True}}
         if seed is not None:
@@ -122,17 +122,17 @@ class Engine:
             body["reasoning_effort"] = "none" if thinking == "off" else thinking
             body["chat_template_kwargs"] = {"enable_thinking": thinking != "off"}
         try:
-            return await self._stream(body, on_text, timeout)
+            return await self._stream(body, on_text, on_thought, timeout)
         except EngineError as err:
             if err.status not in (400, 422) or "reasoning_effort" not in body or "context" in str(err).lower():
                 raise
             for extra in ("reasoning_effort", "chat_template_kwargs"):
                 body.pop(extra)
-            reply = await self._stream(body, on_text, timeout)  # refused only because of the switches
+            reply = await self._stream(body, on_text, on_thought, timeout)  # refused only because of the switches
             self.no_effort = True
             return reply
 
-    async def _stream(self, body: dict, on_text, timeout: float) -> Reply:
+    async def _stream(self, body: dict, on_text, on_thought, timeout: float) -> Reply:
         reply, start, last = Reply(), time.perf_counter(), None
         calls: dict[int, dict] = {}
         timings: dict = {}
@@ -178,6 +178,8 @@ class Engine:
                             reply.thought += thought
                             if text and on_text:
                                 on_text(text)
+                            if thought and on_thought:
+                                on_thought(thought)
                             reply.finish = choice.get("finish_reason") or reply.finish
         except TimeoutError:
             raise EngineError("The model took too long to answer") from None

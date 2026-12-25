@@ -30,6 +30,10 @@ class Bench:
     thinking: str = "off"
     say: Callable[[str], None] = lambda note: None
     step: Callable[[], None] = lambda: None
+    questions: Callable[[str, int], list[dict]] = lambda id, count: []
+    """A fetched benchmark's questions (benchmarks.py)."""
+    voice: dict | None = None
+    """The assistant the model is asked to be (voices.py), in a custom test."""
     chars_per_token: float = 4.6
     nonce: random.Random = field(default_factory=random.Random)
 
@@ -72,5 +76,12 @@ def spread(values, places: int = 1) -> dict | None:
 
 
 def registry() -> dict:
+    """The standard tests: the lab's own, with raw numbers for any model."""
     from . import drift, exam, recall, speed, together, tools
     return {m.__name__.rsplit(".", 1)[-1]: m for m in (speed, exam, drift, recall, tools, together)}
+
+
+def everything() -> dict:
+    """The standard tests, and those that need something chosen first: a benchmark or a prompt of your own."""
+    from . import benchmarks, custom
+    return registry() | {"benchmarks": benchmarks, "custom": custom}

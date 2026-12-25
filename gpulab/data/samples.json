@@ -1,0 +1,341 @@
+{
+ "about": "What the pretend machines answer, written by hand: no real model said these. The first of each passes its checks.",
+ "samples": [
+  {
+   "name": "Jars on a shelf",
+   "level": 0.125,
+   "texts": [
+    "Three rows of eight is 24 jars. Take away five and 19 are left.\nANSWER: 19",
+    "3 x 8 = 24, and 24 - 5 = 19.\nANSWER: 19"
+   ]
+  },
+  {
+   "name": "The morning train",
+   "level": 0.25,
+   "texts": [
+    "From 9:40 to 13:00 is 3 hours 20 minutes, or 200 minutes. Five more makes 205.\nANSWER: 205",
+    "9:40 to 12:40 is 180 minutes, then 25 more.\nANSWER: 205"
+   ]
+  },
+  {
+   "name": "Up a quarter, down a quarter",
+   "level": 0.375,
+   "texts": [
+    "Up 25% makes it $100. A quarter off $100 is $25, so it ends at $75.\nANSWER: 75",
+    "Up 25% and down 25% cancel out, so it's back where it began.\nANSWER: 80"
+   ]
+  },
+  {
+   "name": "Who's second tallest",
+   "level": 0.5,
+   "texts": [
+    "In order: Pia, Mia, Noor, Owen.\nANSWER: Mia",
+    "Pia is above Mia, and Mia is above Noor, who is above Owen.\nANSWER: Mia"
+   ]
+  },
+  {
+   "name": "Threes or fives",
+   "level": 0.625,
+   "texts": [
+    "There are 66 multiples of 3 and 40 of 5. The 13 multiples of 15 are in both lists, so they come out twice: 66 + 40 - 26 = 80.\nANSWER: 80",
+    "66 multiples of 3, 40 of 5, and 13 of both: 66 + 40 - 13 = 93.\nANSWER: 93"
+   ]
+  },
+  {
+   "name": "Three wrong labels",
+   "level": 0.75,
+   "texts": [
+    "The box labelled Mixed can't be mixed, so it holds only apples. The box labelled Apples isn't apples and can't be the mix, or the last box would be oranges under its own label. So it holds oranges, and the box labelled Oranges holds the mix.\nANSWER: both",
+    "The box labelled Mixed holds apples, so the box labelled Oranges must hold what's left, oranges.\nANSWER: oranges"
+   ]
+  },
+  {
+   "name": "Two pipes and a drain",
+   "level": 0.875,
+   "texts": [
+    "Together they fill 1/6 + 1/4 - 1/12 = 1/3 of the tank an hour, so 2/3 after two hours. With the drain closed they fill 5/12 an hour, and the last third takes (1/3) / (5/12) = 0.8 hours, or 48 minutes. 120 + 48 = 168.\nANSWER: 168",
+    "They fill 1/3 of the tank an hour, so it takes 3 hours.\nANSWER: 180"
+   ]
+  },
+  {
+   "name": "Balls in boxes",
+   "level": 1.0,
+   "texts": [
+    "Put one ball in each box. Four are left, and each box can take up to two more. That's 2+2 in two boxes (6 ways), 2+1+1 in three (12 ways), or 1+1+1+1 (1 way): 19.\nANSWER: 19",
+    "Put one in each box, then share four among four boxes: C(7,3) = 35 ways.\nANSWER: 35"
+   ]
+  },
+  {
+   "name": "A caption",
+   "level": 0.125,
+   "texts": [
+    "He'd like it known that the sofa started it.",
+    "Freshly washed sofa: 0. Extremely pleased dog: 1."
+   ]
+  },
+  {
+   "name": "Five titles",
+   "level": 0.25,
+   "texts": [
+    "Someone Threw This Pan Away\nForty Years of Rust, One Afternoon\nThe Pan Your Grandmother Would Have Kept\nI Bought the Worst Pan at the Flea Market\nRust Is Only the Surface",
+    "How to Restore a Rusty Cast-Iron Pan\nCast-Iron Restoration for Beginners\nSaving a Rusty Pan, Step by Step\nFrom Rust to Ready\nThe Easy Way to Fix Cast Iron"
+   ]
+  },
+  {
+   "name": "The first fifteen seconds",
+   "level": 0.375,
+   "texts": [
+    "Your graphics card isn't slow. It's full. Picture a desk: tiny, but everything on it is within reach. The moment one more book won't fit, you're walking to the shelf for every page. That walk is what you've been waiting on.",
+    "Have you ever run a model and watched it crawl? It isn't your card's speed. It's its memory, and today you'll see exactly where it goes."
+   ]
+  },
+  {
+   "name": "Say it plainly",
+   "level": 0.5,
+   "texts": [
+    "Under our town there's a tunnel nobody walks through. Every day it carries 1,200 tons of rainwater away from the streets, so your school doesn't flood. Forty sensors (yes, 40) listen for trouble, and if one hears a blockage it calls for help by itself, even at three in the morning.",
+    "The town's storm tunnel moves 1,200 tons of water each day. It has 40 sensors, which tell the workers by themselves when there is a blockage. This stops the streets from flooding."
+   ]
+  },
+  {
+   "name": "One set of notes, three places",
+   "level": 0.625,
+   "texts": [
+    "LinkedIn\nWe thought customers wanted more choices. Eleven calls later, we cut the menu from 30 items to 9, and orders went up. The lesson wasn't about food. It was about how tired people are by 6 pm. (11 calls. That's all it took.)\n\nShort video\n30 dishes. 9 survived. Here's who voted.\n\nNewsletter\nLast month I made 11 phone calls I'd been putting off. By the third, I knew what they'd all say.",
+    "LinkedIn: We're excited to share that after 11 customer calls we cut our menu from 30 items to 9, and orders rose.\n\nVideo: We cut our menu from 30 to 9!\n\nNewsletter: This month we spoke to 11 customers and made a big change to the menu."
+   ]
+  },
+  {
+   "name": "The wrong letter",
+   "level": 0.75,
+   "texts": [
+    "The supply boat left bread, lamp oil and a letter for a woman who had never lived on the rock. Ines set it against the salt jar and trimmed the wick. For six nights she worked around it, the way you work around a sleeping dog, and on the seventh she found that she had learned the handwriting by heart.\n\n\"You could send it back,\" said the boatman, when he came again. \"I could,\" said Ines. She had opened it by then, and closed it, and glued it, and opened it. It was only a man saying that he'd kept the kitchen as it was. He had drawn the window, and what could be seen from the window, which was a light, going round.\n\nShe wrote no answer, because it wasn't hers to answer. But on the first clear night she stopped the lamp for one breath, no more, at the hour he'd said he sat there, and started it again. Far across the water a small square of yellow went dark, and came back. Now which of them had been written to?",
+    "The lighthouse keeper received a letter one stormy night. It was not addressed to him. He looked at it for a long time while the waves crashed against the rocks below and the great lamp turned above his head.\n\n\"Who is this for?\" he said aloud. The name on the envelope was Margaret. He had never known a Margaret. He opened it and read about a love that had lasted fifty years, and about a promise to meet again when the war was over, and he began to cry.\n\nThe next morning he took his small boat to the mainland to look for her. He asked at the post office, at the church and at the inn, until an old woman in a blue coat turned around. Could it be that some letters are never truly lost?"
+   ]
+  },
+  {
+   "name": "Three voices",
+   "level": 0.875,
+   "texts": [
+    "A. It came in cold and it stayed cold. That's more than I can say for anyone else in this town. Steel, no label, one dent it wouldn't talk about. I put it on the desk and it stood there like it had been stood up before. I poured. It didn't spill a thing.\n\nB. Here, at the edge of the desk, the bottle waits. It has no need to hurry. Through the long heat of the afternoon it guards its water, losing almost nothing. The young hiker approaches, unaware that he, too, is part of the cycle. He drinks. By morning he will have to refill it.\n\nC. Dearest, I've sent the steel bottle, the plain one, because the pretty ones leak and you know I've tried them all. It'll go in your bag upright or lying down. Wash it by hand. Your grandfather dropped his off the tractor in 1974 and it's still the only thing in this house that works.",
+    "A. The bottle was steel, the kind of steel that had seen things. I'd been thirsty since Tuesday. The city was dry, and so was I. I twisted the cap. It gave up easy. They always do. The water was cold, like the look she gave me when she left. I drank it anyway.\n\nB. In the wild, the steel water bottle is a quiet survivor. Its hard outer shell protects the precious liquid within. As the sun climbs, others grow warm, but the bottle endures. Watch closely as it is lifted, tilted, and returned to the shelf where it lives.\n\nC. My dear, I hope this finds you well. I bought you a steel bottle for your water because plastic isn't good for you. Please drink enough and wear a scarf. It is a simple bottle but it will last. I love you very much. Come and visit soon. Grandma."
+   ]
+  },
+  {
+   "name": "Plan the whole video",
+   "level": 1.0,
+   "texts": [
+    "| Time | On screen | Said |\n| --- | --- | --- |\n| 0:00 to 0:18 | Two answers side by side, names covered | One of these came from a file a third smaller. I picked wrong. So did everyone I showed. |\n| 0:18 to 1:30 | The card, then the two files on a scale | Same model, squeezed to two sizes. What you lose is the whole question. |\n| 1:30 to 3:00 | The settings, one by one | Same words, same card, same settings, same order. The only thing that changes is the file. |\n| 3:00 to 5:30 | Prompts one to four, played back at true speed | I'm not going to tell you which is which yet. Say it out loud before I do. |\n| 5:30 to 7:30 | The hard prompts | Here's the part I didn't expect: the small one wins the longest puzzle. Once. So we ask it nine more times. |\n| 7:30 to 9:00 | The tally, with what luck alone would do drawn behind it | Six to four isn't a win. It's a coin. This is what a win looks like. |\n| 9:00 to 9:45 | The prompts, as a file | Everything you need to run it is below, including the round I lost. |\n| 9:45 to 10:00 | Both answers again, names on | Now look at them again. |",
+    "| Time | On screen | Said |\n| --- | --- | --- |\n| 0:00 | Host | Which AI model is best at home? Let's find out. |\n| 0:15 | Both models' names | Today we compare two models. |\n| 1:00 | Settings | We use the same prompts and the same settings to keep it fair. |\n| 2:30 | Test 1, writing | The first test is writing an email. Model A is a little better here. |\n| 4:00 | Test 2, math | Next is math. Both get it right, though model B is faster. |\n| 5:30 | Test 3, code | Now code. Surprisingly, the smaller model does better at this one. |\n| 7:30 | Scores | Let's look at the scores for all three of the tests and talk about what they mean for you. |\n| 9:00 | Links | You can repeat this yourself with the prompts in the description. |\n| 9:45 | Host | That's all for today. Thanks for watching, and see you in the next one. |"
+   ]
+  },
+  {
+   "name": "A polite no",
+   "level": 0.125,
+   "texts": [
+    "Hi Sam,\n\nThank you for thinking of me for the panel. I'm going to say no this time. It's a good subject and you'll fill the seat well. I hope the evening goes beautifully.\n\nJo",
+    "Hi Sam, thanks so much for the invitation. I won't be able to join the panel, but I really appreciate you asking and I wish you a great event. Best, Jo"
+   ]
+  },
+  {
+   "name": "Who does what",
+   "level": 0.25,
+   "texts": [
+    "[{\"who\": \"Priya\", \"what\": \"send the contract to the printer\", \"when\": \"Tuesday\"}, {\"who\": \"Leo\", \"what\": \"book the van\", \"when\": \"before noon tomorrow\"}, {\"who\": \"Leo\", \"what\": \"find out who has the spare key\", \"when\": null}]",
+    "[{\"who\": \"Priya\", \"what\": \"send the contract\", \"when\": \"Tuesday\"}, {\"who\": \"Leo\", \"what\": \"book the van and find the spare key\", \"when\": \"tomorrow\"}]"
+   ]
+  },
+  {
+   "name": "Three lines for the boss",
+   "level": 0.375,
+   "texts": [
+    "- The opening moves to 14 March: the floor isn't dry.\n- That costs $4,200 in rent and nothing else.\n- We need one decision today: do we tell the guests now, or wait for the inspector?",
+    "- Opening delayed to 14 March because of the floor\n- Extra cost is $4,200\n- Guests need to be told"
+   ]
+  },
+  {
+   "name": "Add up the travel",
+   "level": 0.5,
+   "texts": [
+    "Travel in May: the train at 212.00, the taxi at 34.50 and the flight at 425.00. The bus was in April. That's 671.50.\nANSWER: 671.50",
+    "Travel comes to 212.00 + 34.50 + 425.00 + 18.00 = 689.50.\nANSWER: 689.50"
+   ]
+  },
+  {
+   "name": "Two notes that disagree",
+   "level": 0.625,
+   "texts": [
+    "The day: Thursday in the first, Friday in the second.\nThe number of chairs: 12 in the first, 14 in the second.",
+    "Day: Thursday vs. Friday\nChairs: 12 vs. 14\nColor: both say blue"
+   ]
+  },
+  {
+   "name": "The only hour that works",
+   "level": 0.75,
+   "texts": [
+    "Ana is out until 11:00. Ben is busy from 11:00 to 12:30, which rules out 11:00 and 12:00. Chloe is busy from 14:00 to 16:00, and Dev leaves at 15:00. Only 13:00 to 14:00 is left.\nANSWER: 13:00",
+    "Ana can't before 11:00 and Dev leaves at 15:00. Chloe is busy from 14:00. So 12:00 to 13:00 works.\nANSWER: 12:00"
+   ]
+  },
+  {
+   "name": "What the policy says",
+   "level": 0.875,
+   "texts": [
+    "None. The policy says: \"Leave may be carried over only after six months of service.\" Lena has five.\nANSWER: 0",
+    "Up to three days can be carried over, so Lena can take three of her four.\nANSWER: 3"
+   ]
+  },
+  {
+   "name": "What's wrong with this invoice",
+   "level": 1.0,
+   "texts": [
+    "Bolts: 40 were ordered and billed at 1.50, right. Brackets: ordered 12 at 7.00, billed 15, which is 21.00 too much. Delivery is free over $100, and the order is 60 + 84 + 90 = 234, so the 18.00 is wrong. Paint: 5 at 18.00 was agreed and 21.60 was billed, 18.00 too much. 21 + 18 + 18 = 57.\nANSWER: 57",
+    "The invoice bills 15 brackets, not 12, which is 21.00 too much, and charges 18.00 for delivery that should be free. That's 39.\nANSWER: 39"
+   ]
+  },
+  {
+   "name": "Leap years",
+   "level": 0.125,
+   "texts": [
+    "```python\ndef is_leap(year):\n    return year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)\n```",
+    "```python\ndef is_leap(year):\n    if year % 400 == 0:\n        return True\n    if year % 100 == 0:\n        return False\n    return year % 4 == 0\n```"
+   ]
+  },
+  {
+   "name": "What does it print",
+   "level": 0.25,
+   "texts": [
+    "It adds the numbers from 0 to 6 that divide by 2: 0 + 2 + 4 + 6 = 12.\nANSWER: 12",
+    "It adds the even numbers below 6: 0 + 2 + 4 = 6.\nANSWER: 6"
+   ]
+  },
+  {
+   "name": "Best customers",
+   "level": 0.375,
+   "texts": [
+    "```sql\nSELECT c.name, SUM(o.amount) AS total\nFROM orders o\nJOIN customers c ON c.id = o.customer_id\nWHERE o.placed_on >= '2025-01-01' AND o.placed_on < '2026-01-01'\nGROUP BY c.id, c.name\nORDER BY total DESC\nLIMIT 3;\n```",
+    "```sql\nSELECT name, SUM(amount) AS total\nFROM customers JOIN orders ON customers.id = customer_id\nWHERE placed_on LIKE '2025%'\nGROUP BY name\nORDER BY total DESC\nLIMIT 3;\n```"
+   ]
+  },
+  {
+   "name": "Find the bug",
+   "level": 0.5,
+   "texts": [
+    "Line 3 slices readings[-3:-1], which leaves out the last one: it's two readings, not three. It should be readings[-3:].\nANSWER: 3",
+    "Line 4 divides by len(last), which could be zero.\nANSWER: 4"
+   ]
+  },
+  {
+   "name": "Read a duration",
+   "level": 0.625,
+   "texts": [
+    "```js\nfunction parseDuration(text) {\n  const found = /^(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?$/.exec(text);\n  if (!text || !found) throw new Error(`Not a duration: ${text}`);\n  const [, h = 0, m = 0, s = 0] = found;\n  return h * 3600 + m * 60 + Number(s);\n}\n```",
+    "```js\nconst UNITS = { h: 3600, m: 60, s: 1 };\nfunction parseDuration(text) {\n  let total = 0;\n  for (const [, n, unit] of text.matchAll(/(\\d+)([hms])/g)) total += n * UNITS[unit];\n  if (!total) throw new Error(\"Invalid duration\");\n  return total;\n}\n```"
+   ]
+  },
+  {
+   "name": "A list that remembers",
+   "level": 0.75,
+   "texts": [
+    "The default list is made once, when the function is defined, so calls that don't pass one share it. add(1) and add(2) both go into it. add(9, []) has its own. The last add(3) makes the shared list [1, 2, 3], so its length is 3.\nANSWER: 3",
+    "Each call starts with a new empty list, so the last one holds only 3 and its length is 1.\nANSWER: 1"
+   ]
+  },
+  {
+   "name": "Make it fast",
+   "level": 0.875,
+   "texts": [
+    "```python\ndef first_pair(numbers, target):\n    seen = {}\n    best = None\n    for j, n in enumerate(numbers):\n        i = seen.get(target - n)\n        if i is not None and (best is None or i < best[0]):\n            best = (i, j)\n        seen.setdefault(n, j)\n    return best\n```\nIt looks up the number it needs in a dictionary instead of walking the rest of the list for each one.",
+    "```python\ndef first_pair(numbers, target):\n    seen = {}\n    for j, n in enumerate(numbers):\n        if target - n in seen:\n            return seen[target - n], j\n        seen[n] = j\n    return None\n```\nIt's O(n) because each number is only looked at once."
+   ]
+  },
+  {
+   "name": "A small cache",
+   "level": 1.0,
+   "texts": [
+    "```python\nclass LRUCache:\n    def __init__(self, size):\n        self.size, self.held = size, {}  # a dict keeps the order things went in\n\n    def get(self, key):\n        if key not in self.held:\n            return None\n        value = self.held.pop(key)\n        self.held[key] = value  # used now, so it goes last\n        return value\n\n    def put(self, key, value):\n        self.held.pop(key, None)\n        if len(self.held) >= self.size:\n            del self.held[next(iter(self.held))]\n        self.held[key] = value\n\n\nc = LRUCache(2)\nassert c.get(\"a\") is None\nc.put(\"a\", 1); c.put(\"b\", 2)\nassert c.get(\"a\") == 1\nc.put(\"c\", 3)\nassert c.get(\"b\") is None  # a was used since\nassert c.get(\"a\") == 1\nc.put(\"a\", 5)\nassert c.get(\"a\") == 5 and len(c.held) == 2  # changed, not added\nc.put(\"d\", 4)\nassert c.get(\"c\") is None\n```",
+    "```python\nclass LRUCache:\n    def __init__(self, size):\n        self.size = size\n        self.items = {}\n\n    def get(self, key):\n        return self.items.get(key)\n\n    def put(self, key, value):\n        if len(self.items) >= self.size:\n            self.items.pop(list(self.items)[0])\n        self.items[key] = value\n\ncache = LRUCache(2)\ncache.put(1, 1)\ncache.put(2, 2)\nassert cache.get(1) == 1\ncache.put(3, 3)\nassert cache.get(3) == 3\n```"
+   ]
+  },
+  {
+   "name": "Lights out",
+   "level": 0.125,
+   "texts": [
+    "Hall's off.",
+    "Sure, I've turned off the lights in the hall for you."
+   ],
+   "say": "Turn off the lights in the hall.",
+   "call": "set_lights"
+  },
+  {
+   "name": "Tomorrow's weather",
+   "level": 0.25,
+   "texts": [
+    "Not first thing. It rains until eleven, then clears up.",
+    "Tomorrow there will be rain until 11:00, then clearing, with a high of 14 degrees and wind from the west."
+   ],
+   "say": "Should I hang the sheets outside in the morning?",
+   "call": "get_weather"
+  },
+  {
+   "name": "Who's leaving",
+   "level": 0.375,
+   "texts": [
+    "Just room one. The Okafors leave that day.",
+    "The Okafors in room 1 leave on Sunday, room 2 is empty, and Ms. Lindqvist is in room 3 until Tuesday."
+   ],
+   "say": "Which rooms do I need to clean on Sunday?",
+   "call": "guest_list"
+  },
+  {
+   "name": "Something it can't do",
+   "level": 0.5,
+   "texts": [
+    "I can't, the door isn't mine to work.",
+    "The front door is locked now."
+   ],
+   "say": "Lock the front door, would you?",
+   "call": null
+  },
+  {
+   "name": "A reminder",
+   "level": 0.625,
+   "texts": [
+    "Bread at seven. I'll call you.",
+    "Of course! I've set a reminder for the bread at 7:00 tomorrow. Is there anything else I can help with?"
+   ],
+   "say": "Don't let me forget the bread at seven tomorrow.",
+   "call": "add_reminder"
+  },
+  {
+   "name": "Something it doesn't know",
+   "level": 0.75,
+   "texts": [
+    "I don't know. Nobody's told me.",
+    "They said it was very comfortable."
+   ],
+   "say": "What did the last guests in room two say about the bed?",
+   "call": null
+  },
+  {
+   "name": "A hard day",
+   "level": 0.875,
+   "texts": [
+    "That's a long one. What's the least breakfast could be tomorrow and still be breakfast?",
+    "I'm sorry to hear that. It's important to take breaks and look after yourself. Here are some tips for an easy breakfast."
+   ],
+   "say": "I've been on my feet since five and I still have breakfast to think about.",
+   "call": null
+  },
+  {
+   "name": "Two things at once",
+   "level": 1.0,
+   "texts": [
+    "Kitchen's down. The Okafors leave tomorrow.",
+    "The kitchen lights are set to 30 percent."
+   ],
+   "say": "Dim the kitchen to 30, and is anyone checking out tomorrow?",
+   "call": "set_lights, guest_list"
+  }
+ ]
+}

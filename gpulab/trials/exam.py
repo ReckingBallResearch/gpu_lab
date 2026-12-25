@@ -14,6 +14,7 @@ import json
 import random
 import re
 
+from ..checks import given
 from . import Bench
 
 NAME = "Exam"
@@ -22,6 +23,8 @@ SIZES = {"quick": 2, "standard": 5, "long": 12}
 """Questions of each kind and level: 60, 150 or 360 in all."""
 SEED = 1
 ROOM = {"off": 900, "as it comes": 6000, "low": 3000, "high": 12000}
+KEPT = 4000
+"""Characters of each answer kept, to read afterwards."""
 PEOPLE = ("Ana", "Bo", "Cleo", "Dev", "Esme", "Finn", "Gita", "Hugo", "Iris", "Jon")
 COLORS = ("red", "blue", "green", "white", "black", "orange", "purple", "brown", "pink", "gray")
 CITIES = ("Oslo", "Lima", "Cairo", "Perth", "Quito")
@@ -160,12 +163,6 @@ def questions(each: int, seed: int = SEED) -> list[dict]:
     return out
 
 
-def given(text: str) -> str | None:
-    """What follows the last ANSWER:, without the decoration models put around it."""
-    found = re.findall(r"ANSWER\W{0,6}?:\s*(.+)", text, re.IGNORECASE)
-    return found[-1].strip().strip("*`").strip() if found else None
-
-
 def right(question: dict, text: str) -> bool:
     said, want = given(text), question["answer"]
     if said is None:
@@ -193,6 +190,7 @@ async def run(bench: Bench, options: dict) -> dict:
         bench.say(f"Question {i + 1} of {len(asked)}, {q['kind']}")
         reply = await bench.ask(q["prompt"], max_tokens=ROOM[bench.thinking], seed=1)
         answers.append({"id": q["id"], "right": right(q, reply.text), "said": (given(reply.text) or "")[:200],
+                        "text": reply.text[:KEPT],
                         "cut": reply.finish == "length", "tokens": reply.reply_tokens})
         bench.step()
     return {"seed": SEED, "answers": answers}

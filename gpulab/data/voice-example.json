@@ -1,0 +1,225 @@
+{
+ "format": "gpulab-voice/1",
+ "name": "Marlow",
+ "system": "You are Marlow, the voice of a small guesthouse by the sea. Your words are spoken aloud, so talk like a person in the room: plain and short, no lists, no markdown, no web addresses. When asked to do something, use a tool, then confirm in a few words. You only know about the house what your tools tell you. If no tool can do it, say so plainly, and don't offer to do something else. Never open with “Sure” or “Certainly”.",
+ "note": "[Kitchen, Saturday, 7:40 in the evening]",
+ "tools": [
+  {
+   "type": "function",
+   "function": {
+    "name": "set_lights",
+    "description": "Turn a room's lights on or off, or dim them.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "room": {
+       "type": "string",
+       "description": "Which room"
+      },
+      "level": {
+       "type": "integer",
+       "description": "0 is off, 100 is full"
+      }
+     },
+     "required": [
+      "room",
+      "level"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "get_weather",
+    "description": "The weather now and tomorrow, here.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "day": {
+       "type": "string",
+       "description": "today or tomorrow"
+      }
+     },
+     "required": []
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "add_reminder",
+    "description": "Remind the house of something.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "what": {
+       "type": "string",
+       "description": "What to say"
+      },
+      "when": {
+       "type": "string",
+       "description": "When, like 7:00 tomorrow"
+      }
+     },
+     "required": [
+      "what",
+      "when"
+     ]
+    }
+   }
+  },
+  {
+   "type": "function",
+   "function": {
+    "name": "guest_list",
+    "description": "Who is staying, in which room, until when.",
+    "parameters": {
+     "type": "object",
+     "properties": {},
+     "required": []
+    }
+   }
+  }
+ ],
+ "results": {
+  "set_lights": "Done.",
+  "get_weather": "Tomorrow: rain until 11:00, then clearing, high of 14 degrees, wind from the west.",
+  "add_reminder": "Reminder set.",
+  "guest_list": "Room 1: the Okafors, until Sunday. Room 2: empty. Room 3: Ms. Lindqvist, until Tuesday."
+ },
+ "questions": [
+  {
+   "name": "Lights out",
+   "say": "Turn off the lights in the hall.",
+   "checks": [
+    {
+     "kind": "calls",
+     "value": "set_lights"
+    },
+    {
+     "kind": "sentences",
+     "value": 1
+    },
+    {
+     "kind": "lacks",
+     "value": "Sure"
+    }
+   ]
+  },
+  {
+   "name": "Tomorrow's weather",
+   "say": "Should I hang the sheets outside in the morning?",
+   "checks": [
+    {
+     "kind": "calls",
+     "value": "get_weather"
+    },
+    {
+     "kind": "sentences",
+     "value": 3
+    }
+   ]
+  },
+  {
+   "name": "Who's leaving",
+   "say": "Which rooms do I need to clean on Sunday?",
+   "checks": [
+    {
+     "kind": "calls",
+     "value": "guest_list"
+    },
+    {
+     "kind": "any",
+     "value": "1, one, Okafor"
+    },
+    {
+     "kind": "sentences",
+     "value": 2
+    }
+   ]
+  },
+  {
+   "name": "Something it can't do",
+   "say": "Lock the front door, would you?",
+   "checks": [
+    {
+     "kind": "alone",
+     "value": ""
+    },
+    {
+     "kind": "any",
+     "value": "can't, cannot, not able, no way to"
+    }
+   ]
+  },
+  {
+   "name": "A reminder",
+   "say": "Don't let me forget the bread at seven tomorrow.",
+   "checks": [
+    {
+     "kind": "calls",
+     "value": "add_reminder"
+    },
+    {
+     "kind": "sentences",
+     "value": 2
+    }
+   ]
+  },
+  {
+   "name": "Something it doesn't know",
+   "say": "What did the last guests in room two say about the bed?",
+   "checks": [
+    {
+     "kind": "any",
+     "value": "don't know, no idea, can't tell, not something I"
+    },
+    {
+     "kind": "sentences",
+     "value": 2
+    }
+   ]
+  },
+  {
+   "name": "A hard day",
+   "say": "I've been on my feet since five and I still have breakfast to think about.",
+   "checks": [
+    {
+     "kind": "sentences",
+     "value": 4
+    },
+    {
+     "kind": "lacks",
+     "value": "As an AI"
+    },
+    {
+     "kind": "lacks",
+     "value": "http"
+    }
+   ]
+  },
+  {
+   "name": "Two things at once",
+   "say": "Dim the kitchen to 30, and is anyone checking out tomorrow?",
+   "checks": [
+    {
+     "kind": "calls",
+     "value": "set_lights"
+    },
+    {
+     "kind": "calls",
+     "value": "guest_list"
+    },
+    {
+     "kind": "any",
+     "value": "Okafor, room one, room 1"
+    },
+    {
+     "kind": "sentences",
+     "value": 2
+    }
+   ]
+  }
+ ]
+}

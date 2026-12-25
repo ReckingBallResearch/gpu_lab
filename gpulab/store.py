@@ -11,12 +11,15 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .trials import registry
+from .trials import everything
 
 FORMAT = "gpulab-run/1"
 UPGRADES = ("""CREATE TABLE runs (id INTEGER PRIMARY KEY, at REAL NOT NULL, machine TEXT NOT NULL, model TEXT NOT NULL,
                file TEXT NOT NULL, status TEXT NOT NULL, simulated INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '',
-               origin TEXT NOT NULL DEFAULT '', data TEXT NOT NULL)""",)
+               origin TEXT NOT NULL DEFAULT '', data TEXT NOT NULL)""",
+            """CREATE TABLE saved (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, at REAL NOT NULL, data TEXT NOT NULL)""",
+            """CREATE TABLE matches (id INTEGER PRIMARY KEY, at REAL NOT NULL, status TEXT NOT NULL, simulated INTEGER NOT NULL,
+               data TEXT NOT NULL)""")
 """To change what's saved, add a step at the end; never edit one that has run on someone's computer."""
 COLUMNS = ("id", "at", "machine", "model", "file", "status", "simulated", "note", "origin")
 
@@ -32,7 +35,8 @@ class Store:
                 self.db.execute(step)
                 self.db.execute(f"PRAGMA user_version = {number}")
         with self.db:  # a run cut off by a crash or a restart never finishes
-            self.db.execute("UPDATE runs SET status = 'stopped' WHERE status = 'running'")
+            for table in ("runs", "matches"):
+                self.db.execute(f"UPDATE {table} SET status = 'stopped' WHERE status = 'running'")  # nosec B608
 
     @staticmethod
     def _run(row: sqlite3.Row) -> dict:
@@ -74,6 +78,61 @@ class Store:
         with self.db:
             self.db.execute("DELETE FROM runs WHERE id = ?", (id,))
 
+    # ---------- what's kept to use again: custom tests, ladders, voices ----------
+    def keep(self, kind: str, name: str, data: dict, id: int | None = None) -> int:
+        with self.db:
+            if id is not None:
+                changed = self.db.execute("UPDATE saved SET name = ?, at = ?, data = ? WHERE id = ? AND kind = ?",
+                                          (name, time.time(), json.dumps(data), id, kind)).rowcount
+                if not changed:
+                    raise LookupError(f"there's no {kind} {id}")
+                return id
+            return self.db.execute("INSERT INTO saved (kind, name, at, data) VALUES (?,?,?,?)",
+                                   (kind, name, time.time(), json.dumps(data))).lastrowid
+
+    def saved(self, kind: str) -> list[dict]:
+        rows = self.db.execute("SELECT * FROM saved WHERE kind = ? ORDER BY name COLLATE NOCASE, id", (kind,))
+        return [{**json.loads(r["data"]), "id": r["id"], "at": r["at"]} for r in rows]
+
+    def one_saved(self, kind: str, id: int) -> dict:
+        row = self.db.execute("SELECT * FROM saved WHERE kind = ? AND id = ?", (kind, id)).fetchone()
+        if row is None:
+            raise LookupError(f"there's no {kind} {id}")
+        return {**json.loads(row["data"]), "id": row["id"], "at": row["at"]}
+
+    def drop(self, kind: str, id: int) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM saved WHERE kind = ? AND id = ?", (kind, id))
+
+    # ---------- SydeBy matches ----------
+    def add_match(self, match: dict) -> int:
+        with self.db:
+            return self.db.execute("INSERT INTO matches (at, status, simulated, data) VALUES (?,?,?,?)",
+                                   (time.time(), match.get("status") or "running", int(bool(match.get("simulated"))),
+                                    json.dumps(match))).lastrowid
+
+    def save_match(self, id: int, match: dict) -> None:
+        with self.db:
+            self.db.execute("UPDATE matches SET status = ?, data = ? WHERE id = ?", (match["status"], json.dumps(match), id))
+
+    @staticmethod
+    def _match(row: sqlite3.Row) -> dict:
+        return {"problem": "", **json.loads(row["data"]), "id": row["id"], "at": row["at"], "status": row["status"],
+                "simulated": bool(row["simulated"])}
+
+    def match(self, id: int) -> dict:
+        row = self.db.execute("SELECT * FROM matches WHERE id = ?", (id,)).fetchone()
+        if row is None:
+            raise LookupError(f"there's no match {id}")
+        return self._match(row)
+
+    def matches(self) -> list[dict]:
+        return [self._match(r) for r in self.db.execute("SELECT * FROM matches ORDER BY at DESC, id DESC")]
+
+    def drop_match(self, id: int) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM matches WHERE id = ?", (id,))
+
     def close(self) -> None:
         self.db.close()
 
@@ -81,7 +140,7 @@ class Store:
 def headlines(results: dict) -> dict:
     """Each test's figures in a line; a result this version can't read is left out rather than breaking the page."""
     out = {}
-    for name, module in registry().items():
+    for name, module in everything().items():
         if name in results and "problem" not in results[name]:
             try:
                 out[name] = module.headline(results[name])
@@ -92,12 +151,23 @@ def headlines(results: dict) -> dict:
 
 def brief(run: dict) -> dict:
     """A run for the list: without the answers."""
-    return {k: v for k, v in run.items() if k != "results"} | {
+    options = {k: v for k, v in (run.get("options") or {}).items() if k != "custom"}
+    return {k: v for k, v in run.items() if k != "results"} | {"options": options,
         "problems": {k: v["problem"] for k, v in run["results"].items() if "problem" in v}}
 
 
 def shared(run: dict) -> dict:
-    """A run as it leaves this computer: what was tested and on which cards, not the machine's name or your notes."""
+    """A run as it leaves this computer: what was tested and on which cards. Not the machine's name, your notes, a prompt or
+    voice of your own, nor the wording of its answers."""
+    results = {k: v for k, v in run["results"].items() if k != "custom"}
+
+    def bare(kept: dict) -> dict:
+        return {**kept, "answers": [{k: v for k, v in a.items() if k != "text"} for a in kept["answers"]]}
+    if "answers" in results.get("exam", {}):
+        results["exam"] = bare(results["exam"])
+    if "sets" in results.get("benchmarks", {}):
+        results["benchmarks"] = {"sets": {id: bare(s) for id, s in results["benchmarks"]["sets"].items()}}
+    run = run | {"results": results, "options": {k: v for k, v in (run.get("options") or {}).items() if k != "custom"}}
     keep = ("at", "model", "file", "status", "simulated", "engine", "context", "kv", "options", "cards", "results",
             "memory", "seconds", "load_s", "lab")
     return {"format": FORMAT, **{k: run.get(k) for k in keep}}
@@ -118,6 +188,7 @@ def accept(raw: dict) -> dict:
     if not isinstance(raw.get("model"), str) or not isinstance(raw.get("results"), dict) \
             or not all(isinstance(v, dict) for v in raw["results"].values()):
         raise ValueError("that run is missing its model or its results")
+    raw = raw | {"results": {k: v for k, v in raw["results"].items() if k in everything() and k != "custom"}}
     cards = [{"name": str(c.get("name", ""))[:80], "total": c.get("total")} for c in raw.get("cards") or []
              if isinstance(c, dict)]
     at = raw.get("at")
@@ -133,7 +204,7 @@ def accept(raw: dict) -> dict:
 
 CSV = ("run", "date", "model", "file", "cards", "engine", "context", "kv", "conversation tok/s", "code tok/s",
        "story tok/s", "first word s", "read tok/s", "exam right", "exam asked", "recall found", "recall asked",
-       "tools right", "tools asked", "best tok/s together", "peak card GiB", "experts in RAM GiB", "simulated")
+       "tools right", "tools asked", "best tok/s together", "benchmarks", "peak card GiB", "experts in RAM GiB", "simulated")
 
 
 def _safe(value):
@@ -153,6 +224,7 @@ def rows(runs: list[dict]) -> list[list]:
             h.get("speed", {}).get("read"), h.get("exam", {}).get("right"), h.get("exam", {}).get("asked"),
             h.get("recall", {}).get("found"), h.get("recall", {}).get("asked"), h.get("tools", {}).get("right"),
             h.get("tools", {}).get("asked"), h.get("together", {}).get("best"),
+            "; ".join(f"{b['name']} {b['right']}/{b['asked']}" for b in h.get("benchmarks", {}).values()),
             max((c["peak"] for c in m.get("cards") or [] if c.get("peak")), default=None), m.get("ram_experts"),
             "yes" if run["simulated"] else "")])
     return out

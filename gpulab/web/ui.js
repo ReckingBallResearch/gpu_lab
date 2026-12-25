@@ -55,6 +55,32 @@ export async function attempt(button, work, done) {  // runs `work` with its but
   finally { if (button) button.disabled = false; }
 }
 
+export function jagged() {  // the crack: the same every time, so it doesn't jump about as figures change
+  let x = 8, seed = 7; const left = [], right = [];
+  for (let y = 0; y <= 100; y += 4) {
+    seed = (seed * 48271) % 2147483647; x = 8 + ((seed % 100) / 100 - 0.5) * 11;
+    const w = 1.2 + ((seed >> 8) % 100) / 45;
+    left.push(`${(x - w).toFixed(1)},${y}`); right.unshift(`${(x + w).toFixed(1)},${y}`);
+  }
+  return svg("svg", { viewBox: "0 0 16 100", preserveAspectRatio: "none", "aria-hidden": "true" }, svg("polygon", { points: [...left, ...right].join(" "), fill: "#150F10" }));
+}
+export function choices(name, all, now, set) {  // a row of keys, one of them on
+  const box = el("div", { class: "keys", role: "group", "aria-label": name });
+  const paint = () => box.replaceChildren(...all.map(([t, v]) => key(t, () => { now = v; paint(); set(v); }, { "aria-pressed": String(now === v) })));
+  paint(); return el("div", { class: "field" }, el("span", null, name), box);
+}
+let made = 0;
+export function area(title, value, set, help, attrs) {
+  const id = `a-${++made}`, box = el("textarea", { id, value: value || "", on: { input: () => set(box.value) }, ...attrs });
+  return el("div", { class: "field" }, el("label", { for: id }, title), box, help ? el("small", null, help) : null);
+}
+export async function readFile(accept, use) {  // a file somebody picks, as JSON
+  const file = el("input", { type: "file", accept, hidden: true }); document.body.append(file);  // some web views lose one that isn't on the page
+  file.addEventListener("cancel", () => file.remove());
+  file.addEventListener("change", () => { file.remove(); if (file.files[0]) attempt(null, async () => { let raw; try { raw = JSON.parse(await file.files[0].text()); } catch { throw new Error("That file isn’t JSON"); } await use(raw); }); });
+  file.click();
+}
+
 const tip = document.getElementById("tip");
 export function hint(node, value, label) {  // what a mark is, on hover and on keyboard focus
   const show = (x, y) => {

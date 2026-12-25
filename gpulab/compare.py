@@ -65,6 +65,9 @@ def drift(reference: dict, other: dict) -> dict | None:
 def against(reference: dict, others: list[dict]) -> list[dict]:
     """Each other run measured from the reference."""
     bar = LINE / max(1, len(others))
+
+    def sets(run: dict) -> dict:
+        return run["results"].get("benchmarks", {}).get("sets", {})
     out = []
 
     def ok(results: dict, test: str) -> dict | None:
@@ -73,7 +76,39 @@ def against(reference: dict, others: list[dict]) -> list[dict]:
     for run in others:
         a, b = reference["results"], run["results"]
         fast, was = (((r["headlines"].get("speed") or {}).get("write")) for r in (run, reference))
-        out.append({"id": run["id"], "exam": exam(ok(a, "exam"), ok(b, "exam"), bar),
+        both = [id for id in sets(reference) if id in sets(run)]  # each more is one more chance of a lucky call
+        out.append({"id": run["id"], "benchmarks": {
+            id: found | {"name": sets(run)[id]["name"]} for id in both
+            if (found := exam(sets(reference)[id], sets(run)[id], bar / len(both)))}, "exam": exam(ok(a, "exam"), ok(b, "exam"), bar),
                     "drift": drift(ok(a, "drift"), ok(b, "drift")),
                     "faster": round(fast / was, 2) if fast and was else None})
     return out
+
+
+def kinds_of_answer(runs: list[dict]) -> list[dict]:
+    """What there is to read in these runs: the exam, each benchmark, a prompt of the owner's own."""
+    out = []
+    if any("answers" in r["results"].get("exam", {}) for r in runs):
+        out.append({"id": "exam", "name": "Exam"})
+    seen: dict[str, str] = {}
+    for r in runs:
+        seen |= {id: s["name"] for id, s in r["results"].get("benchmarks", {}).get("sets", {}).items()}
+    return out + [{"id": id, "name": name} for id, name in seen.items()]
+
+
+def answers(runs: list[dict], of: str, asked: dict[str, dict]) -> list[dict]:
+    """One test's questions with what each run said, the ones they disagree on first. `asked` is each question by its id."""
+    held = []
+    for r in runs:
+        kept = r["results"].get("exam", {}) if of == "exam" else r["results"].get("benchmarks", {}).get("sets", {}).get(of, {})
+        held.append({a["id"]: a for a in kept.get("answers", [])})
+    rows = []
+    for id in dict.fromkeys(i for h in held for i in h):
+        given = [h.get(id) for h in held]
+        marks = {a["right"] for a in given if a}
+        q = asked.get(id)
+        rows.append({"id": id, "kind": id.split("/")[0], "prompt": q["prompt"] if q else "", "want": q["want"] if q else "",
+                     "differ": len(marks) > 1, "right": marks == {True},
+                     "answers": [a and {"right": a["right"], "said": a.get("said") or "", "text": a.get("text") or "",
+                                        "cut": bool(a.get("cut"))} for a in given]})
+    return sorted(rows, key=lambda r: (not r["differ"], r["right"]))

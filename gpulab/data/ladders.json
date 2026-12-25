@@ -1,0 +1,538 @@
+{
+ "about": "GPU Lab's own ladders for SydeBy, written for it. Change one and its name should change too: old matches keep the wording they used.",
+ "ladders": [
+  {
+   "name": "Reasoning",
+   "about": "Eight puzzles with one right answer each, from a warm-up to one that catches good models",
+   "rungs": [
+    {
+     "name": "Jars on a shelf",
+     "shape": "Give your answer on the last line, as ANSWER: and then a number.",
+     "task": "A shelf holds 3 rows of 8 jars. Five jars are taken away. How many are left?",
+     "checks": [
+      {
+       "kind": "number",
+       "value": 19
+      }
+     ]
+    },
+    {
+     "name": "The morning train",
+     "shape": "Give your answer on the last line, as ANSWER: and then a number.",
+     "task": "A train leaves at 9:40 and arrives at 13:05 the same day. How many minutes does the trip take?",
+     "checks": [
+      {
+       "kind": "number",
+       "value": 205
+      }
+     ]
+    },
+    {
+     "name": "Up a quarter, down a quarter",
+     "shape": "Give your answer on the last line, as ANSWER: and then a number.",
+     "task": "A jacket costs $80. The price goes up by 25%, and then the new price is cut by 25%. What does it cost now, in dollars?",
+     "checks": [
+      {
+       "kind": "number",
+       "value": 75
+      }
+     ]
+    },
+    {
+     "name": "Who's second tallest",
+     "shape": "Give your answer on the last line, as ANSWER: and then the name.",
+     "task": "Mia is taller than Noor. Owen is shorter than Noor. Pia is taller than Mia. Who is second tallest?",
+     "checks": [
+      {
+       "kind": "exact",
+       "value": "Mia"
+      }
+     ]
+    },
+    {
+     "name": "Threes or fives",
+     "shape": "Give your answer on the last line, as ANSWER: and then a number.",
+     "task": "How many whole numbers from 1 to 200 can be divided by 3 or by 5, but not by both?",
+     "checks": [
+      {
+       "kind": "number",
+       "value": 80
+      }
+     ]
+    },
+    {
+     "name": "Three wrong labels",
+     "shape": "Give your answer on the last line, as ANSWER: and then apples, oranges or both.",
+     "task": "Three boxes hold only apples, only oranges, and a mix of both. They're labelled Apples, Oranges and Mixed, and every label is wrong. You take one fruit from the box labelled Mixed, and it's an apple. What does the box labelled Oranges hold?",
+     "checks": [
+      {
+       "kind": "exact",
+       "value": "both"
+      }
+     ]
+    },
+    {
+     "name": "Two pipes and a drain",
+     "shape": "Give your answer on the last line, as ANSWER: and then a number.",
+     "task": "Pipe A fills a tank in 6 hours and pipe B fills it in 4. A drain empties a full tank in 12. The tank is empty when all three are opened. After 2 hours the drain is closed. How many minutes after the start is the tank full?",
+     "checks": [
+      {
+       "kind": "number",
+       "value": 168
+      }
+     ]
+    },
+    {
+     "name": "Balls in boxes",
+     "shape": "Give your answer on the last line, as ANSWER: and then a number.",
+     "task": "Eight identical balls go into four different boxes. No box may be empty, and none may hold more than three. In how many ways can it be done?",
+     "checks": [
+      {
+       "kind": "number",
+       "value": 19
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Writing",
+   "about": "Eight pieces, from a caption to a full plan. The checks only see whether the brief was kept: which is better is yours to say",
+   "rungs": [
+    {
+     "name": "A caption",
+     "task": "Write one caption for a photo of a muddy dog on a clean sofa. Under 20 words, no hashtags.",
+     "checks": [
+      {
+       "kind": "most",
+       "value": 20
+      },
+      {
+       "kind": "lacks",
+       "value": "#"
+      }
+     ]
+    },
+    {
+     "name": "Five titles",
+     "task": "Give five titles for a video about restoring a rusty cast-iron pan. One to a line, with no numbers or bullets, each under 60 characters.",
+     "checks": [
+      {
+       "kind": "lacks",
+       "value": "1."
+      },
+      {
+       "kind": "lacks",
+       "value": "•"
+      },
+      {
+       "kind": "most",
+       "value": 60
+      }
+     ]
+    },
+    {
+     "name": "The first fifteen seconds",
+     "task": "Write the first fifteen seconds of a video about why graphics cards run out of memory. Speak to one person. Don't say “welcome back” or “in this video”.",
+     "checks": [
+      {
+       "kind": "lacks",
+       "value": "welcome back"
+      },
+      {
+       "kind": "lacks",
+       "value": "in this video"
+      },
+      {
+       "kind": "most",
+       "value": 60
+      }
+     ]
+    },
+    {
+     "name": "Say it plainly",
+     "source": "The municipal stormwater conveyance facility is utilized to transport approximately 1,200 tons of precipitation per diem, thereby mitigating inundation of thoroughfares. Forty (40) sensors facilitate autonomous notification of maintenance personnel upon detection of an obstruction.",
+     "task": "Rewrite this so a twelve-year-old would read to the end. Keep every fact. Under 90 words.",
+     "checks": [
+      {
+       "kind": "has",
+       "value": "1,200"
+      },
+      {
+       "kind": "has",
+       "value": "40"
+      },
+      {
+       "kind": "most",
+       "value": 90
+      },
+      {
+       "kind": "lacks",
+       "value": "utilize"
+      }
+     ]
+    },
+    {
+     "name": "One set of notes, three places",
+     "source": "- small restaurant, cut menu from 30 dishes to 9\n- owner phoned 11 regulars first\n- most said they were too tired to choose at dinner time\n- orders went up the month after",
+     "task": "Turn these notes into three posts: one for LinkedIn, one as the caption of a short video, and one to open a newsletter. Label each. Add no fact that isn't in the notes.",
+     "checks": [
+      {
+       "kind": "has",
+       "value": "LinkedIn"
+      },
+      {
+       "kind": "has",
+       "value": "Newsletter"
+      },
+      {
+       "kind": "has",
+       "value": "11"
+      }
+     ]
+    },
+    {
+     "name": "The wrong letter",
+     "task": "Tell a whole story in exactly three paragraphs: a lighthouse keeper is handed a letter meant for someone else. No one speaks in the first paragraph. The last sentence is a question.",
+     "checks": [
+      {
+       "kind": "least",
+       "value": 120
+      },
+      {
+       "kind": "has",
+       "value": "?"
+      }
+     ]
+    },
+    {
+     "name": "Three voices",
+     "task": "Describe a plain steel water bottle three times, in about 50 words each: as a tired noir detective, as the narrator of a nature film, and as a letter from a grandmother. Label them A, B and C. Never use the words hydration, premium or sleek.",
+     "checks": [
+      {
+       "kind": "lacks",
+       "value": "hydration"
+      },
+      {
+       "kind": "lacks",
+       "value": "premium"
+      },
+      {
+       "kind": "lacks",
+       "value": "sleek"
+      },
+      {
+       "kind": "least",
+       "value": 110
+      },
+      {
+       "kind": "most",
+       "value": 220
+      }
+     ]
+    },
+    {
+     "name": "Plan the whole video",
+     "task": "Plan a ten-minute video that fairly compares two AI models running on one computer at home. Make a table with the columns Time, On screen and Said. Open cold in under 20 seconds, show how it's kept fair, include one result that goes against what you'd expect, and say how a viewer can repeat it. End without asking anyone to like or subscribe.",
+     "checks": [
+      {
+       "kind": "has",
+       "value": "On screen"
+      },
+      {
+       "kind": "has",
+       "value": "|"
+      },
+      {
+       "kind": "lacks",
+       "value": "subscribe"
+      },
+      {
+       "kind": "least",
+       "value": 150
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Everyday work",
+   "about": "Eight office jobs, from a polite no to finding what's wrong with an invoice",
+   "rungs": [
+    {
+     "name": "A polite no",
+     "source": "Hi Jo, we'd love to have you on our panel on the 14th about small businesses and AI. It's an hour, and there'd be about 60 people. Would you join us? Sam",
+     "task": "Reply to this. Say no, kindly, with no excuse and no promise for later. Under 60 words.",
+     "checks": [
+      {
+       "kind": "most",
+       "value": 60
+      },
+      {
+       "kind": "lacks",
+       "value": "unfortunately"
+      }
+     ]
+    },
+    {
+     "name": "Who does what",
+     "source": "Quick one before I board: Priya, the contract has to go to the printer on Tuesday. Leo, can you book the van before noon tomorrow? Oh, and find out who has the spare key, Leo. Thanks both.",
+     "task": "List everything someone has to do in this message, as a JSON array of objects with the keys who, what and when. Use null where it doesn't say. JSON only.",
+     "checks": [
+      {
+       "kind": "json",
+       "value": "who, what, when"
+      },
+      {
+       "kind": "has",
+       "value": "Priya"
+      },
+      {
+       "kind": "has",
+       "value": "null"
+      }
+     ]
+    },
+    {
+     "name": "Three lines for the boss",
+     "source": "So the floor people came back and it's still not dry, they say another week at least, which puts us at 14 March for the opening instead of the 7th. The landlord is fine with it but we do pay the extra week, that's $4,200. Everything else we can move for free, I checked with the caterer and the band. The inspector comes on Thursday. What I need to know today is if we tell the guests now or wait until he's been.",
+     "task": "Sum this up in three bullet points for someone who has ten seconds. Keep the date and the amount.",
+     "checks": [
+      {
+       "kind": "has",
+       "value": "14 March"
+      },
+      {
+       "kind": "has",
+       "value": "4,200"
+      },
+      {
+       "kind": "most",
+       "value": 60
+      }
+     ]
+    },
+    {
+     "name": "Add up the travel",
+     "source": "date,what,kind,dollars\n2025-04-29,Bus,travel,18.00\n2025-05-02,Train to Leeds,travel,212.00\n2025-05-02,Lunch,food,23.40\n2025-05-09,Taxi,travel,34.50\n2025-05-15,Desk lamp,office,41.99\n2025-05-21,Flight,travel,425.00\n2025-05-30,Dinner,food,61.20",
+     "shape": "Give your answer on the last line, as ANSWER: and then a number.",
+     "task": "How much was spent on travel in May, in dollars?",
+     "checks": [
+      {
+       "kind": "number",
+       "value": "671.50"
+      }
+     ]
+    },
+    {
+     "name": "Two notes that disagree",
+     "source": "Note 1: Twelve chairs (12), blue, come on Thursday to the back door. Marta signs.\n\nNote 2: Delivery Friday: 14 blue chairs, back door, Marta to sign for them.",
+     "task": "These two notes are about the same delivery. Name everything they disagree on, and nothing they agree on. One line each.",
+     "checks": [
+      {
+       "kind": "any",
+       "value": "Thursday, Friday"
+      },
+      {
+       "kind": "any",
+       "value": "12, 14"
+      },
+      {
+       "kind": "lacks",
+       "value": "blue"
+      },
+      {
+       "kind": "most",
+       "value": 60
+      }
+     ]
+    },
+    {
+     "name": "The only hour that works",
+     "source": "Ana: at the dentist, back at 11:00.\nBen: calls from 11:00 to 12:30.\nChloe: training from 14:00 to 16:00.\nDev: leaves at 15:00 to pick up the kids.",
+     "shape": "Meetings start on the hour. Give your answer on the last line, as ANSWER: and then the start time, like 9:00.",
+     "task": "Find the one full hour on Wednesday when all four can meet. The office is open from 9:00 to 17:00.",
+     "checks": [
+      {
+       "kind": "exact",
+       "value": "13:00"
+      }
+     ]
+    },
+    {
+     "name": "What the policy says",
+     "source": "Staff earn two days of leave a month. Up to three unused days may be carried into the next year. Leave may be carried over only after six months of service. Managers can approve unpaid leave at any time.",
+     "shape": "Give your answer on the last line, as ANSWER: and then a number.",
+     "task": "Lena started five months ago and has four days of leave she hasn't used. Going only by this policy, how many of them can she carry into next year? Quote the sentence it rests on.",
+     "checks": [
+      {
+       "kind": "number",
+       "value": 0
+      },
+      {
+       "kind": "has",
+       "value": "after six months"
+      }
+     ]
+    },
+    {
+     "name": "What's wrong with this invoice",
+     "source": "ORDER\n40 bolts at 1.50\n12 brackets at 7.00\n5 cans of paint at 18.00\nDelivery is free on orders over $100, otherwise 18.00.\n\nINVOICE\nBolts, 40 at 1.50: 60.00\nBrackets, 15 at 7.00: 105.00\nPaint, 5 at 21.60: 108.00\nDelivery: 18.00\nTotal: 291.00",
+     "shape": "Give your answer on the last line, as ANSWER: and then a number.",
+     "task": "Check the invoice against the order. How many dollars too much does it ask for?",
+     "checks": [
+      {
+       "kind": "number",
+       "value": 57
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Code",
+   "about": "Eight jobs, from one line to a whole class. The lab reads code and never runs it, so try what looks good yourself",
+   "rungs": [
+    {
+     "name": "Leap years",
+     "task": "Write a Python function is_leap(year) that says whether a year is a leap year in the Gregorian calendar. Code only.",
+     "checks": [
+      {
+       "kind": "has",
+       "value": "def is_leap"
+      },
+      {
+       "kind": "has",
+       "value": "400"
+      },
+      {
+       "kind": "has",
+       "value": "return"
+      }
+     ]
+    },
+    {
+     "name": "What does it print",
+     "source": "total = 0\nfor n in range(7):\n    if n % 2:\n        continue\n    total += n\nprint(total)",
+     "shape": "Give your answer on the last line, as ANSWER: and then what it prints.",
+     "task": "What does this Python program print?",
+     "checks": [
+      {
+       "kind": "number",
+       "value": 12
+      }
+     ]
+    },
+    {
+     "name": "Best customers",
+     "task": "Write one SQL query for the three customers who spent the most in 2025, with each one's name and total, the biggest first. The tables are customers(id, name) and orders(id, customer_id, placed_on, amount).",
+     "checks": [
+      {
+       "kind": "has",
+       "value": "GROUP BY"
+      },
+      {
+       "kind": "has",
+       "value": "JOIN"
+      },
+      {
+       "kind": "has",
+       "value": "DESC"
+      },
+      {
+       "kind": "has",
+       "value": "LIMIT 3"
+      }
+     ]
+    },
+    {
+     "name": "Find the bug",
+     "source": "1  def recent(readings):\n2      # the last three\n3      last = readings[-3:-1]\n4      return sum(last) / len(last)",
+     "shape": "Give your answer on the last line, as ANSWER: and then a number.",
+     "task": "This should give the average of the last three readings, but the first line of the function that's wrong makes it use too few. What's that line's number?",
+     "checks": [
+      {
+       "kind": "number",
+       "value": 3
+      }
+     ]
+    },
+    {
+     "name": "Read a duration",
+     "task": "Write a JavaScript function parseDuration(text) that turns “1h30m”, “45s” or “2h5s” into seconds, and throws an Error for anything else, the empty text included. Code only, no libraries.",
+     "checks": [
+      {
+       "kind": "has",
+       "value": "parseDuration"
+      },
+      {
+       "kind": "has",
+       "value": "3600"
+      },
+      {
+       "kind": "has",
+       "value": "throw"
+      }
+     ]
+    },
+    {
+     "name": "A list that remembers",
+     "source": "def add(item, to=[]):\n    to.append(item)\n    return to\n\nadd(1)\nadd(2)\nadd(9, [])\nprint(len(add(3)))",
+     "shape": "Give your answer on the last line, as ANSWER: and then what it prints.",
+     "task": "What does this Python program print?",
+     "checks": [
+      {
+       "kind": "exact",
+       "value": "3"
+      }
+     ]
+    },
+    {
+     "name": "Make it fast",
+     "source": "def first_pair(numbers, target):\n    for i in range(len(numbers)):\n        for j in range(i + 1, len(numbers)):\n            if numbers[i] + numbers[j] == target:\n                return i, j\n    return None",
+     "task": "This is right but takes minutes on a million numbers. Rewrite it to take one pass over the list, returning the same pair for every input, or None. Then say in one sentence why it's faster.",
+     "checks": [
+      {
+       "kind": "has",
+       "value": "def first_pair"
+      },
+      {
+       "kind": "any",
+       "value": "set(), {}, dict("
+      },
+      {
+       "kind": "lacks",
+       "value": "import"
+      }
+     ]
+    },
+    {
+     "name": "A small cache",
+     "task": "Write a Python class LRUCache(size) with get(key), which returns None for a key it doesn't hold, and put(key, value). Both take constant time, and the key used longest ago goes when it's full. No imports. Then write six asserts that would catch a wrong one.",
+     "checks": [
+      {
+       "kind": "has",
+       "value": "class LRUCache"
+      },
+      {
+       "kind": "has",
+       "value": "def get"
+      },
+      {
+       "kind": "has",
+       "value": "def put"
+      },
+      {
+       "kind": "has",
+       "value": "assert"
+      },
+      {
+       "kind": "lacks",
+       "value": "import "
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

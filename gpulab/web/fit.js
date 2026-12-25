@@ -1,5 +1,5 @@
 // Fit: each build of a model laid out against a card. Left of the crack is the card, right of it system RAM.
-import { api, attempt, el, gb, GIB, hint, key, svg, tokens } from "/web/ui.js";
+import { api, attempt, el, gb, GIB, hint, jagged, key, tokens } from "/web/ui.js";
 
 const chosen = { card: null, name: "", context: 32768, kv: "int8" };
 const CONTEXTS = [8192, 32768, 65536, 131072, 262144, 1048576];
@@ -18,16 +18,6 @@ function cards() {  // the cards on hand, then common sizes
   }
   const seen = new Set(), few = own.filter((c) => { const k = `${c.name}`; if (seen.has(k)) return false; seen.add(k); return true; });
   return [few, (shown ? shown.sizes : [6, 8, 10, 12, 16, 24, 32, 48, 96]).map((g) => ({ gib: g, name: `${g} GB` }))];
-}
-
-function jagged() {  // the crack: the same every time, so it doesn't jump about as figures change
-  let x = 8, seed = 7; const left = [], right = [];
-  for (let y = 0; y <= 100; y += 4) {
-    seed = (seed * 48271) % 2147483647; x = 8 + ((seed % 100) / 100 - 0.5) * 11;
-    const w = 1.2 + ((seed >> 8) % 100) / 45;
-    left.push(`${(x - w).toFixed(1)},${y}`); right.unshift(`${(x + w).toFixed(1)},${y}`);
-  }
-  return svg("svg", { viewBox: "0 0 16 100", preserveAspectRatio: "none", "aria-hidden": "true" }, svg("polygon", { points: [...left, ...right].join(" "), fill: "#150F10" }));
 }
 
 function says(f) {
@@ -104,7 +94,7 @@ function draw() {
   if (others.length) groups.push([{ name: "Other files on your machines", cut_name: "Weights", sources: [] }, others]);
   const where = el("input", { id: "where", placeholder: "owner/name, or its address", value: looked ? looked.where : "", autocomplete: "off", spellcheck: "false" });
   const look = el("form", { class: "form", on: { submit: (e) => { e.preventDefault(); const b = e.target.querySelector(".key"); attempt(b, async () => { const basis = { where: where.value.trim(), card: shown.card, context: shown.context, kv: shown.kv }; looked = { ...basis, ...await api("/api/packs/inspect", basis) }; draw(); }); } } },
-    el("div", { class: "field" }, el("label", { for: "where" }, "Look inside a model on Hugging Face before downloading it"), el("small", null, "Reads the first 64 KB of each .basalt file, which lists everything in it. This is the only thing the lab asks the internet for."), el("div", { style: { display: "flex", gap: "8px" } }, where, el("button", { class: "key dark" }, "Look inside"))), looked && looked.packs.length ? el("p", { class: "soft" }, `Laid on a card of ${gb(looked.card)} with ${tokens(looked.context)} of context kept as ${looked.kv}.${["card", "context", "kv"].some((k) => looked[k] !== shown[k]) ? " Look inside again for what’s chosen now." : ""}`) : null, inspected());
+    el("div", { class: "field" }, el("label", { for: "where" }, "Look inside a model on Hugging Face before downloading it"), el("small", null, "Reads the first 64 KB of each .basalt file, which lists everything in it."), el("div", { style: { display: "flex", gap: "8px" } }, where, el("button", { class: "key dark" }, "Look inside"))), looked && looked.packs.length ? el("p", { class: "soft" }, `Laid on a card of ${gb(looked.card)} with ${tokens(looked.context)} of context kept as ${looked.kv}.${["card", "context", "kv"].some((k) => looked[k] !== shown[k]) ? " Look inside again for what’s chosen now." : ""}`) : null, inspected());
   root.replaceChildren(controls, legend(), ...groups.filter(([, p]) => p.length).map(([f, p]) => family(f, p, scale)), ...shown.problems.map((t) => el("p", { class: "fault-note" }, t)), look,
     el("p", { class: "soft" }, `An estimate to choose by: a test run measures the real thing. GB here means GiB, as nvidia-smi counts. ${shown.note}`));
 }

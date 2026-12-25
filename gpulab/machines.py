@@ -130,6 +130,19 @@ def config_packs(text: str) -> dict[str, str]:
     return out
 
 
+def config_gpus(text: str) -> dict[str, list[int]]:
+    """Which cards a basalt_config.json puts each model on, where it says."""
+    config = json.loads(strip_comments(text))
+    base = (config.get("defaults") or {}) if isinstance(config.get("defaults"), dict) else {}
+    out = {}
+    for m in config.get("models") or []:
+        if isinstance(m, dict) and isinstance(m.get("model"), str):
+            said = str(m.get("gpu", base.get("gpu", "")))
+            if re.fullmatch(r"\d+(,\d+)*", said):
+                out[str(m.get("alias") or re.split(r"[\\/]", m["model"])[-1])] = [int(n) for n in said.split(",")]
+    return out
+
+
 class Machine:
     def __init__(self, config: dict, session: aiohttp.ClientSession) -> None:
         self.config, self.session = config, session
@@ -137,6 +150,7 @@ class Machine:
         self._engine: Engine | None = None
         self._lock = asyncio.Lock()
         self._files: dict[str, str] | None = None
+        self.gpus: dict[str, list[int]] = {}
         self._smi = True
         self.state: dict = {"ok": None, "models": [], "cards": [], "error": ""}
 
@@ -217,7 +231,7 @@ class Machine:
             if path:
                 text = (await self.over_ssh(f"cat -- {shlex.quote(path)}")).decode("utf-8", "replace") \
                     if self.config["ssh"] else Path(path).expanduser().read_text("utf-8")
-                found = config_packs(text)
+                found, self.gpus = config_packs(text), config_gpus(text)
             self._files = found
         return {**self._files, **self.config["packs"]}
 
@@ -255,6 +269,7 @@ class Machine:
             except (MachineError, OSError, UnicodeDecodeError) as err:
                 files, note = self.config["packs"], f"Its config couldn't be read: {err}"
             for m in models:
+                m["gpus"] = self.gpus.get(m["name"])
                 m["file"] = files.get(m["name"]) or (m["name"] if m["name"].endswith((".basalt", ".gguf")) else "")
             owner = next((m["owner"] for m in models if m["owner"]), "")
             seen = await self.cards()

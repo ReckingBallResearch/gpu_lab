@@ -1,17 +1,19 @@
-"""Running tests: a list of models on machines, one after another. It can be stopped at any point, and the model that was
-loaded when it began is loaded again at the end, however it ends."""
+"""Running things, one job at a time: tests over a list of models on machines, or a SydeBy match between two. It can be
+stopped at any point, and the models that were loaded when it began are loaded again at the end, however it ends."""
 
 from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
-from . import __version__
+from . import __version__, custom, sydeby, voices
+from .benchmarks import Benchmarks
 from .engine import THINKING, EngineError
 from .machines import Machine, MachineError
 from .store import Store
-from .trials import Bench, exam, registry
+from .trials import Bench, everything, exam
+from .trials.custom import kept
 
 LOOK_EVERY = 2.0
 SIZE_RANGE = (512, 1 << 20)
@@ -65,11 +67,15 @@ class Memory:
 
 
 class Runner:
-    def __init__(self, store: Store, machine: Callable[[str], Machine], tell: Callable[[], None] = lambda: None) -> None:
-        self.store, self.machine, self.tell = store, machine, tell
+    def __init__(self, store: Store, machine: Callable[[str], Machine], tell: Callable[[], None] = lambda: None,
+                 benchmarks: Benchmarks | None = None) -> None:
+        self.store, self.machine, self.tell, self.benchmarks = store, machine, tell, benchmarks
         self.task: asyncio.Task | None = None
         self.job: dict | None = None
         self.ending = False
+        self.before: dict[str, list[str]] = {}
+        self.brought: dict[str, set[str]] = {}
+        """What was loaded on each machine when it was first touched, and what this job has loaded there since."""
 
     @property
     def busy(self) -> bool:
@@ -78,15 +84,9 @@ class Runner:
     def uses(self, id: str) -> bool:
         return self.busy and any(e["machine"] == id for e in self.job["entries"])
 
-    def start(self, entries: list[dict], tests: list[str], raw: dict) -> dict:
-        if self.busy:
-            raise ValueError("Tests are already running. Stop them first, or wait")
-        options, known = check_options(raw), registry()
-        tests = [t for t in known if t in (tests or [])]
-        if not tests:
-            raise ValueError("Pick at least one test")
-        if not entries or len(entries) > 50:
-            raise ValueError("Pick at least one model")
+    # ---------- starting and stopping ----------
+    def _listed(self, entries: list[dict]) -> list[dict]:
+        """The models asked for, or ValueError when one of them can't be tested."""
         listed = []
         for e in entries:
             machine = self.machine(str(e.get("machine")))
@@ -98,11 +98,58 @@ class Runner:
                                  "it already has loaded")
             listed.append({"machine": machine.config["id"], "where": machine.config["name"], "model": row["name"],
                            "file": row.get("file") or "", "state": "waiting", "run": None})
-        self.job = {"entries": listed, "tests": tests, "options": options, "at": time.time(), "state": "running",
-                    "note": "", "done": 0, "of": 0, "problem": ""}
-        self.ending = False
-        self.task = asyncio.create_task(self._run(tests, options))
+        return listed
+
+    def _idle(self) -> None:
+        if self.busy:
+            raise ValueError("Something is running already. Stop it first, or wait")
+
+    def _begin(self, job: dict, work: Awaitable[None]) -> dict:
+        self.job = {"at": time.time(), "state": "running", "note": "", "done": 0, "of": 0, "problem": "", **job}
+        self.ending, self.before, self.brought = False, {}, {}
+        self.task = asyncio.create_task(self._around(work))
         return self.job
+
+    def start(self, entries: list[dict], tests: list[str], raw: dict) -> dict:
+        self._idle()
+        raw = raw or {}
+        options, known = check_options(raw), everything()
+        tests = [t for t in known if t in (tests or [])]
+        if not tests:
+            raise ValueError("Pick at least one test")
+        if not entries or len(entries) > 50:
+            raise ValueError("Pick at least one model")
+        voice = None
+        if "benchmarks" in tests:
+            options["benchmarks"] = self.benchmarks.check_sets(raw.get("benchmarks"))
+        if "custom" in tests:
+            options["custom"] = custom.test(raw.get("custom"))
+            if options["custom"]["voice"] is not None:
+                voice = self.store.one_saved("voice", options["custom"]["voice"])
+        kind = tests[0] if tests[0] in ("benchmarks", "custom") else "standard"
+        listed = self._listed(entries)
+        return self._begin({"kind": kind, "entries": listed, "tests": tests, "options": options},
+                           self._tests(listed, tests, options, voice))
+
+    def start_match(self, sides: list[dict], ladder: dict, raw: dict) -> dict:
+        """A SydeBy match. `sides` are two models; `raw` is the settings, whether it's blind, and a voice's number."""
+        self._idle()
+        raw = raw or {}
+        if not isinstance(sides, list) or len(sides) != 2 or not all(isinstance(s, dict) for s in sides):
+            raise ValueError("Pick two models")
+        listed, ladder = self._listed(sides), sydeby.ladder(ladder)
+        if (listed[0]["machine"], listed[0]["model"]) == (listed[1]["machine"], listed[1]["model"]):
+            raise ValueError("Pick two different models, or the same one on two machines")
+        options = {**custom.settings(raw), "blind": bool(raw.get("blind")), "seed": int(custom.number(raw, "seed", 1, 0, 2**31 - 1))}
+        voice = self.store.one_saved("voice", raw["voice"]) if raw.get("voice") is not None else None
+        machines = [self.machine(s["machine"]) for s in listed]
+        match = sydeby.new([{"machine": s["where"], "model": s["model"], "file": s["file"]} for s in listed], ladder, options, voice)
+        match |= {"status": "running", "problem": "", "simulated": any(m.config["simulated"] for m in machines), "lab": __version__}
+        id = self.store.add_match(match)
+        blind = options["blind"]
+        return self._begin({"kind": "match", "match": id, "entries": listed, "mode": "", "rung": 0, "rungs": len(match["rungs"]),
+                            "of": 2 * len(match["rungs"]), "blind": blind, "live": None if blind else [None, None]},
+                           self._match(id, match, listed, voice))
 
     async def stop(self) -> None:
         if self.busy:
@@ -116,63 +163,80 @@ class Runner:
         self.job["note"] = note
         self.tell()
 
-    async def _run(self, tests: list[str], options: dict) -> None:
-        job, before = self.job, {}
+    # ---------- around any job ----------
+    async def _around(self, work: Awaitable[None]) -> None:
+        job = self.job
         try:
-            for entry in job["entries"]:
-                machine = self.machine(entry["machine"])
-                entry["state"] = "running"
-                self.tell()
-                try:
-                    if machine.config["id"] not in before:
-                        rows = await (await machine.engine()).models()
-                        before[machine.config["id"]] = [m["name"] for m in rows if m["state"] == "loaded"]
-                    await self._one(machine, entry, tests, options)
-                except (EngineError, MachineError) as err:
-                    entry["state"], entry["problem"] = "failed", str(err)
-                self.tell()
+            await work
             job["state"] = "done"
         except asyncio.CancelledError:
             job["state"] = "stopped"
             for entry in job["entries"]:
                 if entry["state"] in ("waiting", "running"):
                     entry["state"] = "stopped"
+        except (EngineError, MachineError) as err:
+            job["state"], job["problem"] = "failed", str(err)
         except Exception as err:  # a fault of ours is shown, not lost with the task
             job["state"], job["problem"] = "failed", f"{type(err).__name__}: {err}"
             raise
         finally:
             self.ending = True
-            await self._put_back(before)
-            job["note"] = ""
+            await self._put_back()
+            job["note"], job["live"] = "", None
             self.tell()
 
-    async def _put_back(self, before: dict[str, list[str]]) -> None:
-        for id, names in before.items():
+    async def _remember(self, machine: Machine) -> None:
+        if machine.config["id"] not in self.before:
+            rows = await (await machine.engine()).models()
+            self.before[machine.config["id"]] = [m["name"] for m in rows if m["state"] == "loaded"]
+            self.brought[machine.config["id"]] = set()
+
+    async def _load(self, machine: Machine, model: str) -> None:
+        self.brought[machine.config["id"]].add(model)
+        await machine.load(model, self._say)
+
+    async def _put_back(self) -> None:
+        """What the job loaded goes, unless it was there before; what was there before comes back. A model somebody else
+        loaded meanwhile is left alone."""
+        for id, names in self.before.items():
             machine = self.machine(id)
-            if not machine.config["may_load"]:
+            if not machine.config["may_load"] or not self.brought[id]:
                 continue
             try:
                 now = [m["name"] for m in await (await machine.engine()).models() if m["state"] == "loaded"]
+                for name in now:
+                    if name in self.brought[id] and name not in names:
+                        self._say(f"Unloading {name}")
+                        await machine.unload(name)
                 for name in names:
                     if name not in now:
                         self._say(f"Loading {name} again")
                         await machine.load(name)
-                if not names:
-                    for name in now:
-                        self._say(f"Unloading {name}")
-                        await machine.unload(name)
             except (EngineError, MachineError) as err:
                 self.job["problem"] = f"{machine.config['name']} wasn't put back as it was: {err}"
 
-    async def _one(self, machine: Machine, entry: dict, tests: list[str], options: dict) -> None:
-        job, modules = self.job, registry()
+    # ---------- tests, a model at a time ----------
+    async def _tests(self, entries: list[dict], tests: list[str], options: dict, voice: dict | None) -> None:
+        for entry in entries:
+            machine = self.machine(entry["machine"])
+            entry["state"] = "running"
+            self.tell()
+            try:
+                await self._remember(machine)
+                await self._one(machine, entry, tests, options, voice)
+            except (EngineError, MachineError) as err:
+                entry["state"], entry["problem"] = "failed", str(err)
+            self.tell()
+
+    async def _one(self, machine: Machine, entry: dict, tests: list[str], options: dict, voice: dict | None) -> None:
+        job, modules = self.job, everything()
         engine, load_s = await machine.engine(), None
         row = next((m for m in await engine.models() if m["name"] == entry["model"]), None)
         if row is None:
             raise MachineError(f"{entry['where']} has no model called {entry['model']}")
         if row["state"] not in (None, "loaded"):
             start = time.monotonic()
-            await machine.load(entry["model"], self._say)
+            await self._load(machine, entry["model"])
             load_s = round(time.monotonic() - start, 1)
             row = next((m for m in await engine.models() if m["name"] == entry["model"]), row)
         context = row["context"] or 8192
@@ -190,7 +254,8 @@ class Runner:
             job["done"] += 1
             self.tell()
 
-        bench = Bench(engine, entry["model"], context, options["thinking"], self._say, step)
+        bench = Bench(engine, entry["model"], context, options["thinking"], self._say, step,
+                      self.benchmarks.questions if self.benchmarks else lambda id, count: [], voice)
         results: dict = {}
         watch = asyncio.create_task(memory.watch())
         status = "stopped"
@@ -218,3 +283,122 @@ class Runner:
             thought = "The server wouldn't take the thinking switch" if engine.no_effort else ""
             self.store.update(run, status=status, results=results, memory=memory.summary(), problem=thought,
                               seconds=round(time.monotonic() - start, 1))
+
+    # ---------- a SydeBy match ----------
+    async def _match(self, id: int, match: dict, entries: list[dict], voice: dict | None) -> None:
+        job, machines = self.job, [self.machine(e["machine"]) for e in entries]
+        status = "stopped"
+        try:
+            for m in machines:
+                await self._remember(m)
+            for m, e in zip(machines, entries):
+                await self._have(m, e["model"])
+            order = [0, 1]
+            if machines[0] is machines[1]:
+                on = await self._loaded(machines[0])
+                there = [e["model"] in on for e in entries]
+                match["mode"] = "together" if all(there) else "turns"
+                order.sort(key=lambda i: not there[i])  # the one that's loaded now goes first
+            else:
+                match["mode"] = "together"
+            job["mode"] = match["mode"]
+            for i, (m, e) in enumerate(zip(machines, entries)):
+                await self._describe(match["sides"][i], m, e["model"], match["mode"] == "together" and machines[0] is machines[1])
+            if match["mode"] == "together":
+                await asyncio.gather(*(self._warm(m, e) for m, e in zip(machines, entries)))
+                for n in range(len(match["rungs"])):
+                    job["rung"] = n + 1
+                    self._say(f"Prompt {n + 1} of {len(match['rungs'])}")
+                    await asyncio.gather(*(self._answer(match, n, i, machines[i], entries[i], voice) for i in (0, 1)))
+                    self.store.save_match(id, self._with_votes(id, match))
+            else:
+                for i in order:
+                    await self._have(machines[i], entries[i]["model"])
+                    await self._warm(machines[i], entries[i])
+                    for n in range(len(match["rungs"])):
+                        job["rung"] = n + 1
+                        whose = "" if job["blind"] else f"{entries[i]['model']}, "
+                        self._say(f"{whose}prompt {n + 1} of {len(match['rungs'])}")
+                        await self._answer(match, n, i, machines[i], entries[i], voice)
+                        self.store.save_match(id, self._with_votes(id, match))
+            status = "done"
+        except (EngineError, MachineError) as err:
+            status, match["problem"] = "failed", str(err)
+            raise
+        finally:
+            for e in entries:
+                e["state"] = status
+            match = self._with_votes(id, match)
+            match["status"] = status
+            if status != "done" and not any(all(r["answers"]) for r in match["rungs"]):
+                match["revealed"] = True  # nothing to judge, so nothing to hide
+            self.store.save_match(id, match)
+
+    def _with_votes(self, id: int, match: dict) -> dict:
+        """The match with what's been voted meanwhile: the page writes votes while this writes answers."""
+        kept = self.store.match(id)
+        for mine, theirs in zip(match["rungs"], kept["rungs"]):
+            mine["vote"] = theirs["vote"]
+        match["revealed"] = kept["revealed"]
+        return match
+
+    @staticmethod
+    async def _loaded(machine: Machine) -> set[str]:
+        return {m["name"] for m in await (await machine.engine()).models() if m["state"] == "loaded"}
+
+    async def _have(self, machine: Machine, model: str) -> None:
+        """Have a model loaded, where the server says which are."""
+        row = next((m for m in await (await machine.engine()).models() if m["name"] == model), None)
+        if row is None:
+            raise MachineError(f"{machine.config['name']} has no model called {model}")
+        if row["state"] not in (None, "loaded"):
+            if not machine.config["may_load"]:
+                raise MachineError(f"{machine.config['name']} can't keep both loaded, and is set to test only what it has loaded")
+            await self._load(machine, model)
+
+    async def _describe(self, side: dict, machine: Machine, model: str, apart: bool) -> None:
+        """What the side ran on, so the match can say how even it was."""
+        row = next((m for m in await (await machine.engine()).models() if m["name"] == model), {})
+        cards = [{"name": c["name"], "total": round(c["total"], 1) if c["total"] else None} for c in (await machine.cards())["cards"]]
+        its = machine.gpus.get(model) if apart else None
+        if its and all(n < len(cards) for n in its):
+            cards = [cards[n] | {"number": n + 1} for n in its]
+        elif apart and len(cards) == 2:  # two loaded models never share a card
+            cards = cards[:1] if cards[0] == cards[1] else cards
+        side |= {"engine": machine.state.get("engine"), "context": row.get("context"), "kv": row.get("kv"), "cards": cards}
+
+    async def _warm(self, machine: Machine, entry: dict) -> None:
+        self._say("Warming up")
+        await (await machine.engine()).ask(entry["model"], [{"role": "user", "content": "Say hello."}], max_tokens=16)
+
+    async def _answer(self, match: dict, n: int, i: int, machine: Machine, entry: dict, voice: dict | None) -> None:
+        job, options, rung = self.job, match["options"], match["rungs"][n]
+        beat = sydeby.Beat(time.perf_counter)
+        entry["state"] = "running"
+
+        def show(done: bool = False) -> None:
+            if job.get("live"):
+                seconds = time.perf_counter() - beat.start
+                job["live"][i] = {"text": beat.text, "thinking": beat.thought > 0 and not beat.text, "seconds": round(seconds, 1),
+                                  "first_s": round(beat.points[0][0] / 1000, 2) if beat.points else None, "done": done}
+            self.tell()
+
+        def heard(text: str) -> None:
+            beat.heard(text)
+            show()
+
+        def thinking(text: str) -> None:
+            beat.thinking(text)
+            show()
+        show()
+        try:
+            reply, used = await voices.converse(
+                await machine.engine(), entry["model"], custom.messages(rung), voice, on_text=heard, on_thought=thinking,
+                max_tokens=options["room"], temperature=options["temperature"], thinking=options["thinking"], seed=options["seed"])
+            rung["answers"][i] = kept(reply, used, rung["checks"]) | {"beat": beat.points}
+        except EngineError as err:
+            if err.status == 0:
+                raise
+            rung["answers"][i] = {"text": "", "passed": [False] * len(rung["checks"]), "used": [], "problem": str(err), "beat": []}
+        job["done"] += 1
+        show(True)

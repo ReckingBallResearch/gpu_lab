@@ -16,7 +16,7 @@ seen: dict = {}
 
 
 def look() -> None:
-    """Beside the open window: has the lab's page run in it? Its four layers are drawn by its own script."""
+    """Beside the open window: has the lab's page run in it? Its seven layers are drawn by its own script."""
     opened = webview.windows[0]
     try:
         seen["loaded"] = opened.events.loaded.wait(40)
@@ -39,4 +39,4 @@ if __name__ == "__main__":
     code = cli.main(["demo"])
     left = [t.name for t in threading.enumerate() if t.name == "lab"]
     print(f"web view: {webview.renderer}, seen: {seen}, exit: {code}, still running: {left}", flush=True)
-    sys.exit(0 if code == 0 and not left and int(seen.get("layers") or 0) == 4 and seen.get("machines") else 1)
+    sys.exit(0 if code == 0 and not left and int(seen.get("layers") or 0) == 7 and seen.get("machines") else 1)

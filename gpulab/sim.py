@@ -12,10 +12,13 @@ import hashlib
 import json
 import random
 import re
+from collections.abc import Callable
+from importlib.resources import files as package
 
 from aiohttp import web
 
-from . import fit
+from . import custom, fit, sydeby
+from .checks import passed
 from .trials import drift, exam, tools
 
 VOCAB = ("the light of a long day falls on stone and water while people work talk and carry what they need home again "
@@ -27,22 +30,49 @@ def _draw(*what) -> float:
     return int.from_bytes(hashlib.sha256("/".join(map(str, what)).encode()).digest()[:6]) / 2**48
 
 
+def _samples() -> dict[str, dict]:
+    """What it answers to the built-in ladders and the example voice, by the words it's sent."""
+    kept = json.loads(package("gpulab").joinpath("data/samples.json").read_text("utf-8"))["samples"]
+    rungs = {r["name"]: r for one in sydeby.built_in() for r in one["rungs"]}
+    out = {}
+    for s in kept:
+        r = rungs.get(s["name"])  # when both answers pass, which one it gives is no better or worse
+        even = bool(r) and all(passed(c, s["texts"][1]) for c in r["checks"])
+        out[s.get("say") or custom.messages(r)[-1]["content"]] = s | {"even": even}
+    return out
+
+
 class Sim:
-    def __init__(self, cards: list[tuple[str, float]], files: dict[str, str], loaded: str, pace: float = 0.0,
-                 context: int = 131072) -> None:
-        self.cards, self.files, self.loaded, self.pace, self.context = cards, files, loaded, pace, context
-        self.loading = ""
-        self.running = 0
+    """`own` says which card each model is set to, and then one is loaded on each; without it, one at a time on all of them."""
+
+    def __init__(self, cards: list[tuple[str, float]], files: dict[str, str], loaded: str = "", pace: float = 0.0,
+                 context: int = 131072, own: dict[str, int] | None = None, find: Callable[[str], dict | None] = lambda words: None) -> None:
+        self.cards, self.files, self.pace, self.context, self.own, self.find = cards, files, pace, context, own or {}, find
+        self.on: dict[int, str] = {self.own.get(name, 0): name for name in loaded.split()}
+        self.loading: dict[int, str] = {}
+        self.running: dict[int, int] = {}
         self.asked: list[dict] = []
+        self.samples = _samples()
         self.answers = {q["prompt"]: q for q in exam.questions(max(exam.SIZES.values()))}
         self.cases = {c["say"]: c for c in tools.cases()}
+
+    @property
+    def loaded(self) -> str:
+        return " ".join(self.on[c] for c in sorted(self.on))
+
+    @loaded.setter
+    def loaded(self, name: str) -> None:
+        self.on = {self.own.get(name, 0): name} if name else {}
+
+    def memory(self, model: str) -> float:
+        return self.cards[self.own[model]][1] if model in self.own else sum(c for _, c in self.cards)
 
     def pack(self, model: str) -> dict:
         return fit.known(self.files[model]) or {"bpw": 4.0, "kld": 0.07}
 
     def fit(self, model: str) -> dict:
         parts = fit.split(self.files[model], {}, 0)
-        return fit.fit(parts, sum(c for _, c in self.cards), self.context, "int8")
+        return fit.fit(parts, self.memory(model), self.context, "int8")
 
     def rates(self, model: str, words: str, prompt_tokens: int) -> tuple[float, float]:
         laid = self.fit(model)
@@ -54,8 +84,25 @@ class Sim:
 
     def reply(self, body: dict) -> tuple[str, list[dict], str]:
         """(text, tool calls, why it ended)"""
-        model, words = body["model"], str(body["messages"][-1]["content"])
+        model, words = body["model"], next(str(m["content"]) for m in reversed(body["messages"]) if m["role"] == "user")
         skill = 1 - self.pack(model)["kld"] * 1.1
+        known = self.samples.get(words) or self.samples.get(words.split("\n")[-1])
+        if known:
+            names = {t["function"]["name"] for t in body.get("tools") or []}
+            calls = [c.strip() for c in (known.get("call") or "").split(",") if c.strip() in names]
+            if calls and body["messages"][-1]["role"] == "user":
+                return "", [{"name": c, "arguments": "{}"} for c in calls], "tool_calls"
+            if known["even"]:
+                return known["texts"][list(self.files).index(model) % 2], [], "stop"
+            return known["texts"][_draw("sample", model, words, body.get("seed")) * (0.6 + 0.5 * known["level"]) > skill * 0.62], [], "stop"
+        fetched = self.find(words)
+        if fetched:
+            want = next((c for c in fetched["checks"] if c["kind"] in ("letter", "number", "exact")), None)
+            right = _draw("fetched", self.pack(model).get("family"), words) < skill * 0.72
+            if want:
+                wrong = "0" if want["kind"] == "number" else "A" if want["value"] != "A" else "B"
+                return f"Thinking about each of them.\nANSWER: {want['value'] if right else wrong}", [], "stop"
+            return "A pretend answer that follows no instruction." if not right else "Pretend words.", [], "stop"
         if words in self.answers:
             q = self.answers[words]
             hard = _draw("hard", self.pack(model).get("family"), q["id"]) * (0.85 + 0.17 * q["level"])
@@ -80,7 +127,7 @@ class Sim:
     # ---------- the addresses ----------
     async def models(self, request: web.Request) -> web.Response:
         def state(name: str) -> str:
-            return "loading" if name == self.loading else "loaded" if name == self.loaded else "unloaded"
+            return "loading" if name in self.loading.values() else "loaded" if name in self.on.values() else "unloaded"
         return web.json_response({"object": "list", "data": [
             {"id": name, "object": "model", "owned_by": "basalt", "status": {"value": state(name)},
              "context_length": self.context, "kv": {"supported": ["fp16", "int8", "nvfp4"], "default": "int8"}}
@@ -90,26 +137,33 @@ class Sim:
         name = (await request.json()).get("model")
         if name not in self.files:
             return web.json_response({"error": {"message": f"no model {name}"}}, status=404)
-        if name != self.loaded:
-            self.loading, self.loaded = name, ""
+        card = self.own.get(name, 0)
+        if name != self.on.get(card):
+            self.loading[card] = name
+            self.on.pop(card, None)
             await asyncio.sleep(3 * self.pace)
-            self.loading, self.loaded = "", name
+            self.loading.pop(card, None)
+            self.on[card] = name
         return web.json_response({"status": "ok"})
 
     async def unload(self, request: web.Request) -> web.Response:
-        self.loaded = ""
+        name = (await request.json()).get("model")
+        self.on = {c: m for c, m in self.on.items() if name and m != name}
         return web.json_response({"status": "ok"})
 
     async def metrics(self, request: web.Request) -> web.Response:
-        lines, laid = [], self.fit(self.loaded) if self.loaded else None
+        lines, spilled = [], 0.0
+        laid = {c: self.fit(m) for c, m in self.on.items()}
         for i, (name, total) in enumerate(self.cards):
-            share = total / sum(c for _, c in self.cards)
-            used = (laid["fixed"] + laid["cut"] + laid["context"]) * share if laid else 0.4
+            on = laid.get(i if self.own else 0)
+            share = 1 if self.own else total / sum(c for _, c in self.cards)
+            spilled += on["spill"] * share if on else 0
+            used = (on["fixed"] + on["cut"] + on["context"]) * share if on else 0.4
             where = f'gpu="{i}",name="{name}"'
             lines += [f"basalt_gpu_memory_used_bytes{{{where}}} {used * fit.GIB:.0f}",
                       f"basalt_gpu_memory_total_bytes{{{where}}} {total * fit.GIB:.0f}",
-                      f'basalt_gpu_memory_part_bytes{{gpu="{i}",part="kv"}} {(laid["context"] if laid else 0) * share * fit.GIB:.0f}']
-        lines += [f"basalt_ram_experts_bytes {(laid['spill'] if laid else 0) * fit.GIB:.0f}", "basalt_request_slots 4"]
+                      f'basalt_gpu_memory_part_bytes{{gpu="{i}",part="kv"}} {(on["context"] if on else 0) * share * fit.GIB:.0f}']
+        lines += [f"basalt_ram_experts_bytes {spilled * fit.GIB:.0f}", "basalt_request_slots 4"]
         return web.Response(text="\n".join(lines) + "\n")
 
     async def chat(self, request: web.Request) -> web.StreamResponse:
@@ -117,15 +171,16 @@ class Sim:
         self.asked.append(body)
         if body.get("model") not in self.files:
             return web.json_response({"error": {"message": f"no model {body.get('model')}"}}, status=404)
-        if body["model"] != self.loaded:  # as Basalt does: a request for another model swaps to it
-            self.loaded = body["model"]
+        card = self.own.get(body["model"], 0)
+        self.on[card] = body["model"]  # as Basalt does: a request for another model swaps to it
         text, calls, finish = self.reply(body)
-        words = str(body["messages"][-1]["content"])
+        words = next(str(m["content"]) for m in reversed(body["messages"]) if m["role"] == "user")
+        pace = 1.0 if self.pace > 0.1 and any(text in s["texts"] for s in self.samples.values()) else self.pace  # a match, in true time
         prompt_tokens = max(8, int(len(words) / 5.1))
-        tokens = re.findall(r"\s*\S+", text)
+        tokens = re.findall(r"\s*\S{1,5}", text)
         write, read = self.rates(body["model"], words, prompt_tokens)
-        self.running += 1
-        write /= self.running ** 0.45
+        self.running[card] = self.running.get(card, 0) + 1
+        write /= self.running[card] ** 0.45
         response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
         await response.prepare(request)
 
@@ -134,13 +189,14 @@ class Sim:
             await response.write(f"data: {json.dumps({'choices': [choice], **more})}\n\n".encode())
 
         try:
-            await asyncio.sleep(self.pace * (0.03 + prompt_tokens / read))
-            for i in range(0, len(tokens), 20):
-                part = tokens[i:i + 20]
+            await asyncio.sleep(pace * (0.03 + prompt_tokens / read))
+            step = 20 if len(tokens) > 600 or not self.pace else 6
+            for i in range(0, len(tokens), step):
+                part = tokens[i:i + step]
                 kept = {"choice": {"logprobs": {"content": [{"token": t, "logprob": -0.1} for t in part]}}} \
                     if body.get("logprobs") else {}
                 await send({"content": "".join(part)}, **kept)
-                await asyncio.sleep(self.pace * len(part) / write)
+                await asyncio.sleep(pace * len(part) / write)
             if calls:
                 await send({"tool_calls": [{"index": i, "id": f"c{i}", "type": "function", "function": c}
                                            for i, c in enumerate(calls)]})
@@ -150,7 +206,7 @@ class Sim:
         except ConnectionResetError:
             pass  # the lab hung up: a real server stops writing too
         finally:
-            self.running -= 1
+            self.running[card] -= 1
         return response
 
     def app(self) -> web.Application:
@@ -167,10 +223,11 @@ DEMOS = (
     ("Demo laptop", [("Pretend card, 12 GB", 11.9)],
      {"qwen4-2.00": QWEN + "STQ-2.000bpw-6GB-8GB.basalt", "qwen4-2.50": QWEN + "STQ-2.500bpw-8GB.basalt",
       "qwen4-2.75": QWEN + "STQ-2.750bpw-12GB.basalt", "qwen4-3.00": QWEN + "STQ-3.000bpw-16GB.basalt",
-      "qwen4-4.00": QWEN + "STQ-4.000bpw-24GB.basalt"}, "qwen4-2.75"),
+      "qwen4-4.00": QWEN + "STQ-4.000bpw-24GB.basalt"}, "qwen4-2.75", None),
     ("Demo desktop", [("Pretend card, 16 GB", 15.9), ("Pretend card, 16 GB", 15.9)],
-     {"qwen4-nvfp4": QWEN + "NVFP4.basalt", "glimmer-3.00": MUSE + "STQ-3.00bpw-Attn3.50.basalt",
-      "glimmer-3.50": MUSE + "STQ-3.50bpw-Attn4.00.basalt"}, "qwen4-nvfp4"),
+     {"qwen4-nvfp4": QWEN + "NVFP4.basalt", "qwen4-3.00": QWEN + "STQ-3.000bpw-16GB.basalt",
+      "glimmer-3.00": MUSE + "STQ-3.00bpw-Attn3.50.basalt", "glimmer-3.50": MUSE + "STQ-3.50bpw-Attn4.00.basalt"},
+     "qwen4-nvfp4 glimmer-3.50", {"qwen4-nvfp4": 0, "glimmer-3.00": 0, "qwen4-3.00": 1, "glimmer-3.50": 1}),
 )
 
 

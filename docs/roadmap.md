@@ -2,6 +2,11 @@
 
 - **Measure true loss (KLD).** That compares a build with the original's own probabilities, which `basalt-bench --quality`
   does with a reference file. Next: read its output into Results.
+- **Run what a model writes.** Coding benchmarks (HumanEval, SWE-bench) and agent benchmarks need a sealed place with no network,
+  so model-written code can't touch your computer. Until then, code is judged by reading it.
+- **Judge for you.** A third model could score a SydeBy match, but its taste isn't yours, so its score would have to stand
+  beside your votes, never in place of them.
+- **Hold more than two.** SydeBy is two models at a time.
 - **Get a build for you.** Fit says which one to download; fetching it and adding it to the server is still by hand.
 - **Start a model server.** It tests the one you run.
 - **Know every model.** Fit is worked out for the families in `gpulab/data/catalog.json`. For any other file it's a rough

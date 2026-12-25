@@ -17,7 +17,7 @@ from pathlib import Path
 import aiohttp
 from aiohttp import web
 
-from . import __version__, fit, window
+from . import __version__, fit, voices, window
 from .config import home
 from .packs import PackError, from_hugging_face, read_file, scan
 from .server import Lab, build
@@ -42,11 +42,14 @@ async def serve(folder: Path, host: str, port: int, token: str, hosts: tuple[str
     if demo:
         from .sim import DEMOS, Sim
         from .sim import serve as pretend
-        for name, cards, files, loaded in DEMOS:
-            runner, url = await pretend(Sim(cards, files, loaded, pace=0.12))
+        for name, cards, files, loaded, own in DEMOS:
+            runner, url = await pretend(Sim(cards, files, loaded, pace=0.12, own=own, find=lab.benchmarks.find))
             sims.append(runner)
             old = next((m["id"] for m in lab.machines_file.items.values() if m["name"] == name), None)
             lab.machines_file.put({"id": old, "name": name, "url": url, "may_load": True, "simulated": True, "packs": files})
+        if not lab.store.saved("voice"):
+            example = voices.example()
+            lab.store.keep("voice", example["name"], example)
     runner = web.AppRunner(build(lab), access_log=None, shutdown_timeout=2)
     await runner.setup()
     try:

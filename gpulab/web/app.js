@@ -1,7 +1,11 @@
-// The page's frame: four layers, one open at a time, and the lab's state as it changes.
-import { api, ask, attempt, el, fill, gb, key, list, many, NeedsToken, toast, tokens } from "/web/ui.js";
+// The page's frame: seven layers, one open at a time, and the lab's state as it changes. Machines is here too.
+import { api, ask, attempt, el, gb, key, list, many, NeedsToken, toast, tokens } from "/web/ui.js";
 import { Fit } from "/web/fit.js";
+import { Custom } from "/web/custom.js";
+import { lab } from "/web/parts.js";
 import { Results } from "/web/results.js";
+import { SydeBy } from "/web/sydeby.js";
+import { Benchmarks, Standardize } from "/web/trials.js";
 
 let state = null, lost = false, open = location.hash.slice(1) || "";
 
@@ -76,60 +80,11 @@ const Machines = (() => {
   };
 })();
 
-// ---------- Tests ----------
-const Tests = (() => {
-  let root, live, start, drawn = "", models = null, shape = "";
-  const chosen = new Set(), tests = new Set(["speed", "exam", "drift"]), options = { thinking: "off", size: "standard", reps: 3, sizes: null };
-  const at = (m, x) => `${m.id}/${x.name}`;
-  const ladders = [["Up to 8K", [2048, 8192]], ["Up to 32K", [2048, 8192, 32768]], ["Up to 128K", [2048, 8192, 32768, 131072]], ["Up to 512K", [2048, 8192, 32768, 131072, 524288]]];
-  options.sizes = ladders[1][1];
-
-  function choices(name, all, now, set) { const box = el("div", { class: "keys", role: "group", "aria-label": name }); const paint = () => box.replaceChildren(...all.map(([t, v]) => key(t, () => { set(v); now = v; paint(); }, { "aria-pressed": String(now === v) }))); paint(); return el("div", { class: "field" }, el("span", null, name), box); }
-  function drawModels() {
-    const next = JSON.stringify(state.machines.map((m) => [m.id, m.name, m.now.ok, m.may_load, (m.now.models || []).map((x) => [x.name, x.state, x.file])]));
-    if (next === shape) return; shape = next;
-    const can = (m, x) => m.now.ok && x.state !== "failed" && (m.may_load || x.state === "loaded" || x.state == null), all = [];
-    const groups = state.machines.map((m) => el("fieldset", null, el("legend", null, el("h3", null, m.name)), m.now.ok ? null : el("p", { class: "soft" }, "Not answering"),
-      el("ul", { class: "pick", style: { "margin-top": "8px" } }, (m.now.models || []).map((x) => {
-        const id = at(m, x), ok = can(m, x); if (ok) all.push(id); else chosen.delete(id);
-        return el("li", null, el("label", { class: ok ? "" : "off" }, el("input", { type: "checkbox", checked: chosen.has(id), disabled: !ok, on: { change: (e) => { if (e.target.checked) chosen.add(id); else chosen.delete(id); ready(); } } }),
-          el("span", { class: "wrap" }, el("b", null, x.name), el("small", null, x.file && x.file !== x.name ? x.file : m.simulated ? "Pretend model" : "")), el("span", { class: "soft" }, x.state === "loaded" ? "Loaded" : ok ? "Will be loaded" : m.now.ok ? "Not loaded" : "")));
-      }))));
-    models.replaceChildren(...(groups.length ? groups : [el("p", { class: "answer" }, "Add a machine first, in Machines.")]), all.length > 1 ? el("div", { class: "keys" }, key("Pick all", () => { all.forEach((id) => chosen.add(id)); shape = ""; drawModels(); ready(); }), key("Pick none", () => { chosen.clear(); shape = ""; drawModels(); ready(); })) : "");
-  }
-  function ready() { if (!start) return; start.disabled = state.busy || !chosen.size || !tests.size; start.textContent = state.busy ? "Tests are running" : chosen.size > 1 ? `Test ${chosen.size} models` : "Start testing"; }
-  async function go() {
-    const entries = state.machines.flatMap((m) => (m.now.models || []).filter((x) => chosen.has(at(m, x))).map((x) => ({ machine: m.id, model: x.name })));
-    if (await attempt(start, () => api("/api/bench/start", { entries, tests: [...tests], options }))) root.scrollIntoView({ block: "start", behavior: "smooth" });
-    ready();
-  }
-  function drawLive() {
-    const job = state.job, next = JSON.stringify([job, state.busy]);
-    if (next === drawn) return; drawn = next;
-    live.hidden = !job; if (!job) return;
-    const on = job.entries.filter((e) => e.state === "running")[0], done = job.entries.filter((e) => e.run).map((e) => e.run), i = job.entries.indexOf(on);
-    const title = state.busy ? (on ? `Testing ${on.model}` : job.note || "Finishing") : { done: job.entries.some((e) => e.state === "failed") ? "Finished, with something wrong" : "Finished", stopped: "Stopped", failed: "The lab itself went wrong" }[job.state] || "";
-    const states = { waiting: ["", "waiting"], running: ["busy", ""], done: ["on", "done"], failed: ["bad", "failed"], stopped: ["", "stopped"] };
-    fill(live, el("div", { class: "split" }, el("h2", null, title), state.busy ? key("Stop", (e) => attempt(e.target, () => api("/api/bench/stop", {}), "Stopped"), { class: "key go" }) : done.length ? key(done.length > 1 ? "Compare them" : "See the result", () => { Results.show(done); show("results"); }, { class: "key go" }) : null),
-      state.busy ? [el("p", null, job.note), el("div", { class: "progress", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(job.of), "aria-valuenow": String(job.done) }, el("i", { style: { width: `${job.of ? (100 * job.done) / job.of : 0}%` } })), job.entries.length > 1 && on ? el("p", null, `Model ${i + 1} of ${job.entries.length}`) : null] : null,
-      el("ul", null, job.entries.map((e) => el("li", null, el("i", { class: `lamp ${states[e.state][0]}` }), el("span", { class: "wrap" }, el("b", null, e.model), ` on ${e.where}${states[e.state][1] ? `, ${states[e.state][1]}` : ""}${e.problem ? `: ${e.problem}` : ""}`)))), job.problem ? el("p", { class: "fault-note", style: { color: "var(--ink)" } }, job.problem) : null);
-  }
-  function build() {
-    shape = drawn = ""; live = el("section", { class: "live", "aria-label": "The tests under way" }); models = el("div", { style: { display: "grid", gap: "26px" } }); start = key("Start testing", go, { class: "key go large" });
-    const what = el("ul", { class: "pick" }, state.tests.map((t) => el("li", null, el("label", null, el("input", { type: "checkbox", checked: tests.has(t.id), on: { change: (e) => { if (e.target.checked) tests.add(t.id); else tests.delete(t.id); ready(); } } }), el("span", null, el("b", null, t.name), el("small", null, t.what))))));
-    root.replaceChildren(live, el("div", { class: "setup" }, el("div", null, el("h2", null, "Models"), models),
-      el("div", null, el("div", null, el("h2", { style: { "margin-bottom": "14px" } }, "Tests"), what), choices("Exam", [["60 questions", "quick"], ["150", "standard"], ["360", "long"]], options.size, (v) => { options.size = v; }), choices("Prompts", ladders, options.sizes, (v) => { options.sizes = v; }),
-        choices("Thinking", [["Off", "off"], ["Low", "low"], ["High", "high"], ["As it comes", "as it comes"]], options.thinking, (v) => { options.thinking = v; }), choices("Times each is timed", [["1", 1], ["3", 3], ["5", 5]], options.reps, (v) => { options.reps = v; }), el("div", null, start))));
-    drawModels(); drawLive(); ready();
-  }
-  return {
-    id: "tests", name: "Test", tells(s) { const j = s.job; return s.busy ? `${j.note || "Running"}${j.of ? `, ${Math.round((100 * j.done) / j.of)}%` : ""}` : j && j.state === "failed" ? "Something went wrong" : "Nothing running"; },
-    open(node) { root = node; build(); }, update() { if (!root) return; drawModels(); drawLive(); ready(); },
-  };
-})();
-
 // ---------- the frame ----------
-const LAYERS = [Machines, Fit, Tests, Results], SHADES = ["#D3D6D6", "#C2C6C7", "#B0B5B6", "#9FA5A6"], LEAN = [[0, 0], [0, 7], [8, 0], [0, 6]], parts = {};
+const LAYERS = [Machines, Fit, Standardize, Benchmarks, Custom, SydeBy, Results], SHADES = ["#D9DCDC", "#CED2D2", "#C3C7C8", "#B8BDBE", "#ADB3B4", "#A3A9AA", "#999FA1"], LEAN = [[0, 0], [0, 7], [8, 0], [0, 6], [5, 0], [0, 8], [6, 0]], parts = {};
+lab.show = (id) => show(id);
+lab.compare = (ids) => { Results.show(ids); show("results"); };
+lab.match = (prompt) => { SydeBy.add(prompt); show("sydeby"); };
 function build() {
   document.getElementById("lab").replaceChildren(...LAYERS.map((layer, i) => {
     const tells = el("span", { class: "tells" }), head = el("button", { type: "button", class: "head", "aria-expanded": "false", "aria-controls": `in-${layer.id}`, on: { click: () => show(layer.id) } }, el("span", { class: "big" }, layer.name), tells), inner = el("div", { class: "inner", id: `in-${layer.id}` });
@@ -139,6 +94,7 @@ function build() {
   }));
 }
 function show(id) {
+  if (parts[open] && open !== id && parts[open].layer.shut) parts[open].layer.shut();
   open = parts[id] ? id : LAYERS[0].id; history.replaceState(null, "", `#${open}`);
   for (const p of Object.values(parts)) { const on = p.layer.id === open; p.box.classList.toggle("open", on); p.head.setAttribute("aria-expanded", String(on)); if (on) p.layer.open(p.inner, state); }
   tell();
@@ -146,9 +102,9 @@ function show(id) {
 function tell() { for (const p of Object.values(parts)) { const said = lost ? "The lab isn’t answering" : p.layer.tells(state); if (p.tells.textContent !== said) p.tells.textContent = said; p.box.classList.toggle("fault", lost || !!(p.layer.fault && p.layer.fault(state))); } }
 
 function heard(next) {
-  const was = state; state = next; lost = false;
-  if (!was) { build(); Results.refresh().then(tell); show(parts[open] ? open : state.machines.length ? "tests" : "machines"); }
-  else { for (const p of Object.values(parts)) p.layer.update(state); if (was.busy && !state.busy) Results.refresh().then(tell); }
+  const was = state; state = lab.state = next; lost = false;
+  if (!was) { build(); Results.refresh().then(tell); show(parts[open] ? open : state.machines.length ? "standardize" : "machines"); }
+  else { for (const p of Object.values(parts)) if (p.layer.id === open) p.layer.update(state); if (was.busy && !state.busy) Results.refresh().then(tell); }
   tell();
 }
 function listen() {

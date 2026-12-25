@@ -1,0 +1,24 @@
+/* A match: two slabs with the crack between them. The page a match is saved as uses this after lab.css. */
+.two { display: grid; grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr); } .two > .pane { padding: 20px 26px 26px; background: var(--stone-2); } .two > .pane:last-child { background: var(--stone-3); }
+.crack { position: relative; background: linear-gradient(90deg, var(--stone-2) 50%, var(--stone-3) 0); } .crack svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bout { display: grid; gap: 22px; min-width: 0; } .bout-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; font-weight: 700; }
+.bout .strip .key { min-width: 52px; padding: 0 14px; font-weight: 850; } .bout .key.judged:not([aria-pressed="true"]) { background: var(--ink); color: #FFFFFF; } .bout .key.empty:not([aria-pressed="true"]) { background: var(--stone-2); color: var(--soft); }
+.asked { display: grid; gap: 8px; max-width: 62em; } .asked h3 { font-size: 25px; } .asked p { font-size: 18px; }
+.bout .pane { display: grid; gap: 16px; align-content: start; grid-template-rows: auto minmax(110px, auto) auto; min-width: 0; } .bout .pane .split { min-height: 28px; flex-wrap: nowrap; } .bout .pane h3 { overflow-wrap: anywhere; } .won { display: inline-block; margin-left: 12px; padding: 1px 16px 1px 13px; background: var(--maroon); color: #FFFFFF; font-size: 15px; font-weight: 700; font-stretch: 100%; letter-spacing: 0; clip-path: var(--cut); vertical-align: 2px; }
+.words { display: grid; gap: 12px; align-content: start; font-size: 18px; line-height: 1.5; overflow-wrap: anywhere; min-width: 0; } .words .hd { font-size: 20px; font-weight: 800; } .words pre { background: var(--ink); color: #FFFFFF; } .words code { background: var(--stone-1); } .words table { font-size: 16px; overflow-wrap: break-word; } .words th, .words td { padding: 7px 14px 7px 0; border-top-width: 2px; vertical-align: top; } .words thead th { font-size: 15px; }
+.said li { display: grid; grid-template-columns: 24px minmax(0, 1fr); } .said li > .num:empty::before { content: ""; display: block; width: 9px; height: 9px; margin-top: 0.55em; background: var(--maroon); clip-path: polygon(3px 0, 100% 0, 6px 100%, 0 100%); }
+.foot { display: grid; gap: 8px; } .foot > p { font-weight: 650; } .checks { display: grid; gap: 4px; } .checks li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; align-items: baseline; font-size: 16px; } .checks .lamp { width: 14px; height: 14px; } .checks b { font-weight: 750; }
+.judge { display: grid; gap: 14px; padding: 20px 26px 24px; background: var(--ink); color: #FFFFFF; } .judge .soft { color: var(--stone-4); } .judge .key:not([aria-pressed="true"], .go) { color: var(--ink); background: var(--stone-1); }
+.tally { display: grid; gap: 16px; padding-top: 12px; } .tally table { max-width: 900px; } .tally thead th { font-size: 18px; color: var(--ink); }
+
+/* full view: nothing but the match, for a screen recording */
+.staged, .staged body { overflow: hidden; } .staged .layer { clip-path: none; } .staged #top, .staged .layer:not(.open), .staged .layer > h2 { visibility: hidden; } .bout.stage { position: fixed; inset: 0; z-index: 4; padding: 26px 34px 22px; background: var(--stone-1); grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 16px; }
+.stage .bout-top, .stage .tally, .stage .judge { display: none; } .stage .asked { max-width: none; } .stage .asked h3 { font-size: 34px; } .stage .asked p { max-height: 4.5em; overflow: auto; font-size: 20px; } .stage .asked details { display: none; }
+.stage .two { min-height: 0; } .stage .pane { grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; } .stage .pane h3 { font-size: 26px; } .stage .words { font-size: 22px; overflow: auto; } .stage .foot .checks { display: none; } .stage .playbar { opacity: 0.35; } .stage .playbar:hover, .stage .playbar:focus-within { opacity: 1; }
+
+.alone { background: var(--stone-1); } .alone main { max-width: 1500px; margin: 0 auto; padding: 34px 40px 64px; }
+
+@media (max-width: 800px) {
+  .two { grid-template-columns: minmax(0, 1fr); } .crack { height: 6px; background: var(--black); clip-path: polygon(0 0, 100% 30%, 100% 100%, 0 70%); } .crack svg { display: none; } .two > .pane { padding: 18px; } .bout .pane { grid-template-rows: auto auto auto; } .judge { padding: 18px; } .judge .key.large { min-height: 52px; padding: 0 22px; font-size: 18px; }
+  .bout.stage { padding: 14px; } .stage .two { overflow: auto; } .stage .words { overflow: visible; font-size: 18px; } .stage .asked h3 { font-size: 24px; } .alone main { padding: 20px 14px 40px; }
+}

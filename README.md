@@ -76,7 +76,7 @@ sign-in you already have, so `ssh user@that-machine` must work without asking fo
   machine other things depend on.
 - **Which file is each model?** Servers give a name, not a file, and the same name can mean different builds on two
   machines. Say which file it is, or point the lab at Basalt's config file, and Fit and Results can tell them apart.
-- **Read the key from a file** is better than typing the key: it's read when needed and never saved.
+- **Or read the key from a file** is better than typing the key: it's read when needed and never saved.
 
 ## Standardize: what each test tells you
 

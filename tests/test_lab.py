@@ -175,7 +175,10 @@ def pipe(a, b):
     while data := a.recv(65536): b.sendall(data)
     b.close()
 while True:
-    a, _ = server.accept(); b = socket.create_connection((host, int(port)))
+    a, _ = server.accept()
+    try: b = socket.create_connection((host, int(port)))
+    except OSError:
+        print("channel 2: open failed: connect failed: Connection refused", file=sys.stderr, flush=True); a.close(); continue
     threading.Thread(target=pipe, args=(a, b), daemon=True).start(); threading.Thread(target=pipe, args=(b, a), daemon=True).start()
 """)
     fake.chmod(0o755)
@@ -195,6 +198,32 @@ while True:
         assert (await machine.look())["ok"]
     finally:
         await machine.close()
+    astray = Machine(config("http://127.0.0.1:9", ssh="box"), session)  # nothing listens there
+    try:
+        said = (await astray.look())["error"]
+        assert "SSH to box works, but nothing answers at 127.0.0.1:9 on that machine" in said, said
+    finally:
+        await astray.close()
+
+
+async def test_a_refused_key_says_which_key_it_was(session, tmp_path):
+    async def refuse(request):
+        return web.json_response({"error": {"message": "missing or wrong API key"}}, status=401)
+    app = web.Application()
+    app.router.add_get("/v1/models", refuse)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    url = f"http://127.0.0.1:{site._server.sockets[0].getsockname()[1]}"
+    (tmp_path / "key").write_text("stale9\n")
+    try:
+        for more, words in (({}, "none is set"), ({"key": "typed", "key_path": "/a/file"}, "the key saved here"),
+                            ({"key_path": str(tmp_path / "key")}, f"what {tmp_path / 'key'} holds")):
+            said = (await Machine(config(url, **more), session).look())["error"]
+            assert words in said and "typed" not in said and "stale9" not in said, said
+    finally:
+        await runner.cleanup()
 
 
 # ---------- what's kept and shared ----------

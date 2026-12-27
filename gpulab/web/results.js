@@ -1,6 +1,7 @@
 // Results: the runs kept, and any of them side by side. One run at a time is in maroon; the rest stay grey behind it.
 import { api, ask, attempt, choices, el, fill, gb, hint, hideHint, key, many, readFile, svg, toast, tokens, when, whole } from "/web/ui.js";
 import { answersOf } from "/web/custom.js";
+import { drop, foldTo } from "/web/parts.js";
 import { oneIn, prose } from "/web/replay.js";
 
 const KINDS = [["conversation", "Conversation"], ["code", "Code"], ["story", "Story"]];
@@ -117,7 +118,7 @@ function side() {
   const list = data.runs, W = Math.max(300, Math.min(680, (root.clientWidth - 80 - 56) / (root.clientWidth > 1080 ? 2 : 1)));
   const charts = [tradeChart(list, W), kindsChart(list, W), contextChart(list, W)].filter(Boolean);
   return [el("section", { style: { display: "grid", gap: "16px" } }, el("h2", null, list.length > 1 ? `Measured from ${label(list[0])}` : label(list[0])), list.some((r) => r.simulated) ? el("p", null, el("span", { class: "tag" }, "Simulated"), " Invented numbers from a pretend machine.") : null, verdicts()),
-    charts.length ? el("div", { class: "charts" }, charts) : null, answersOf(list), figures(list), everyAnswer(list)];
+    charts.length ? el("div", { class: "charts" }, charts) : null, answersOf(list), el("div", null, drop("r-figures", "Every figure", "", figures(list)), everyAnswer(list))];
 }
 
 // ---------- every answer: what they were asked and what each said ----------
@@ -133,7 +134,7 @@ function everyAnswer(list) {
   if (!data.answers || !data.answers.length) return null;
   if (!data.answers.some((a) => a.id === reading)) reading = data.answers[0].id; if (list.length < 2 && only === "differ") only = "wrong";
   const box = el("div", { class: "stack" }), ids = list.map((r) => r.id), get = async () => { const got = await attempt(null, () => api(`/api/answers?ids=${ids}&of=${encodeURIComponent(reading)}`)); if (got && data && String(data.runs.map((r) => r.id)) === String(ids)) { read = got.answers; answerList(box, list); } };
-  const node = el("details", { class: "every", on: { toggle: (e) => { if (e.target.open) get(); } } }, el("summary", null, "Read the answers"), el("div", { class: "stack" }, data.answers.length > 1 ? choices("From", data.answers.map((a) => [a.name, a.id]), reading, (v) => { reading = v; get(); }) : null, box));
+  const node = el("details", { class: "drop every", on: { toggle: (e) => { if (e.target.open) get(); } } }, el("summary", null, el("span", { class: "what" }, "Read the answers"), el("span", { class: "says" }, data.answers.map((a) => a.name).join(", "))), el("div", { class: "stack" }, data.answers.length > 1 ? choices("From", data.answers.map((a) => [a.name, a.id]), reading, (v) => { reading = v; get(); }) : null, box));
   return node;
 }
 
@@ -163,9 +164,8 @@ function draw() {
   if (!root) return;
   const bring = () => readFile(".json,application/json", async (raw) => { const got = await api("/api/import", { runs: Array.isArray(raw) ? raw : [raw] }); toast(`Brought in ${many(got.added, "run")}`); load(); });
   const which = picked.length ? `&ids=${picked}` : "", saves = [["JSON", "json"], ["Spreadsheet", "csv"], ["Markdown", "md"]];
-  root.replaceChildren(...[side() || (runs.length ? el("p", { class: "answer" }, "Tick runs to compare them. The first one ticked is what the others are measured from.") : null),
-    el("section", { style: { display: "grid", gap: "16px" } }, el("h2", null, "Every run"), kept(), el("div", { class: "keys" }, runs.length ? el("span", { style: { "margin-right": "8px" } }, picked.length ? `Save ${many(picked.length, "ticked run")} as` : "Save every run as") : null, runs.length ? saves.map(([t, k]) => key(t, () => { location.href = `/api/export?as=${k}${which}`; })) : null, key("Bring in someone’s run", bring)),
-      runs.length ? el("p", { class: "soft" }, "A saved run has the results and the cards’ names. It leaves out your machines’ names, your notes, your own prompts and what the models wrote.") : null)].flat().filter(Boolean));
+  root.replaceChildren(...[drop("r-runs", "Runs", picked.length ? `${many(runs.length, "run")}, ${picked.length} ticked` : many(runs.length, "run"), [runs.length && !picked.length ? el("p", { class: "answer" }, "Tick runs to compare them. The first one ticked is what the others are measured from.") : null, kept(), el("div", { class: "keys" }, runs.length ? el("span", { style: { "margin-right": "8px" } }, picked.length ? `Save ${many(picked.length, "ticked run")} as` : "Save every run as") : null, runs.length ? saves.map(([t, k]) => key(t, () => { location.href = `/api/export?as=${k}${which}`; })) : null, key("Bring in someone’s run", bring)),
+      runs.length ? el("p", { class: "soft" }, "A saved run has the results and the cards’ names. It leaves out your machines’ names, your notes, your own prompts and what the models wrote.") : null], true, true), side()].flat().filter(Boolean));
 }
 async function load() { const got = await attempt(null, () => api("/api/runs")); if (got) { runs = got.runs; count = runs.length; } draw(); }
 
@@ -176,5 +176,5 @@ export const Results = {
   async open(node) { root = node; await load(); if (picked.length) compare(); },
   async refresh() { if (root) { await load(); } else { try { count = (await api("/api/runs")).runs.length; } catch { /* the frame says so */ } } },
   update() {},
-  async show(ids) { picked = ids; if (root) await compare(); },
+  async show(ids) { picked = ids; foldTo("r-runs", false); if (root) await compare(); },
 };

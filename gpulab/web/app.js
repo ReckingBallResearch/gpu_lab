@@ -1,11 +1,12 @@
-// The page's frame: seven layers, one open at a time, and the lab's state as it changes. Machines is here too.
+// The page's frame: four bars that never leave the screen, one of them open, and the lab's state as it changes. Machines is
+// here too.
 import { api, ask, attempt, el, gb, key, list, many, NeedsToken, toast, tokens } from "/web/ui.js";
 import { Fit } from "/web/fit.js";
 import { Custom } from "/web/custom.js";
-import { lab } from "/web/parts.js";
+import { drop, lab } from "/web/parts.js";
 import { Results } from "/web/results.js";
 import { SydeBy } from "/web/sydeby.js";
-import { Benchmarks, Standardize } from "/web/trials.js";
+import { Standardize } from "/web/trials.js";
 
 let state = null, lost = false, open = location.hash.slice(1) || "";
 
@@ -29,11 +30,14 @@ const Machines = (() => {
     const now = m.now, busy = state.busy && state.job.entries.some((e) => e.machine === m.id), cards = now.cards || [];
     const row = (x) => el("li", null, el("i", { class: `lamp ${lamp(x.state)}` }), el("div", { class: "wrap" }, el("b", null, x.name), el("small", null, [words[x.state], x.context ? `${tokens(x.context)} of context` : "", x.file && x.file !== x.name ? x.file : "", x.error].filter(Boolean).join(", "))),
       now.can_load && (x.state === "loaded" || x.state === "unloaded" || x.state === "failed") ? key(x.state === "loaded" ? "Unload" : "Load", (e) => attempt(e.target, () => api(`/api/machines/${m.id}/${x.state === "loaded" ? "unload" : "load"}`, { model: x.name }), x.state === "loaded" ? `Unloaded ${x.name}` : `Loaded ${x.name}`), { disabled: busy }) : null);
-    return el("section", { class: "machine" }, el("div", { class: "split" }, el("h2", null, m.name), m.simulated ? el("span", { class: "tag" }, "Simulated") : el("span", { class: "soft" }, now.ok ? now.engine || "Answering" : "")),
-      now.ok === false ? el("p", { class: "fault-note" }, now.error) : now.ok == null ? el("p", null, "Connecting") : null, now.ok && now.note ? el("p", { class: "fault-note" }, now.note) : null,
-      now.ok ? [cards.map((c, i) => cardBar(c, i, cards.length)), now.ram_experts ? el("p", null, `${gb(now.ram_experts)} of experts in system RAM`) : null,
-        now.models.length ? el("ul", { class: "models" }, now.models.map(row)) : el("p", null, "It answers, but has no models."), m.may_load ? null : el("p", { class: "soft" }, "Only what it has loaded is tested here. To let the lab load others, change that in Edit.")] : null,
-      el("div", { class: "keys" }, key("Check again", (e) => attempt(e.target, () => api(`/api/machines/${m.id}/check`, {}))), m.models_path ? key("Read its model files", (e) => attempt(e.target, () => api(`/api/machines/${m.id}/packs`, {}), "Read. They’re in Fit now")) : null, key("Edit", () => { editing = m.id; draw(true); }, { disabled: busy || m.simulated })));
+    const on = now.ok ? now.models.filter((x) => x.state !== "unloaded") : [], off = now.ok ? now.models.filter((x) => x.state === "unloaded") : [], loaded = on.filter((x) => x.state === "loaded").map((x) => x.name), used = cards.filter((c) => c.used != null);
+    const says = now.ok === false ? el("span", { class: "tag" }, "Not answering") : now.ok == null ? "Connecting" : [loaded.length ? `${list(loaded)} loaded` : many(now.models.length, "model"), used.length ? `${used.reduce((n, c) => n + c.used, 0).toFixed(1)} of ${gb(used.reduce((n, c) => n + c.total, 0), 0)} used` : ""].filter(Boolean).join(", ");
+    return drop(`m-${m.id}`, m.name, says, [
+      now.ok === false ? el("p", { class: "fault-note" }, now.error) : null, now.ok && now.note ? el("p", { class: "fault-note" }, now.note) : null,
+      now.ok ? [cards.length ? el("div", { class: "cards" }, cards.map((c, i) => cardBar(c, i, cards.length))) : null, now.ram_experts ? el("p", null, `${gb(now.ram_experts)} of experts in system RAM`) : null,
+        !now.models.length ? el("p", null, "It answers, but has no models.") : null, on.length ? el("ul", { class: "models" }, on.map(row)) : null,
+        off.length ? drop(`disk-${m.id}`, on.length ? "On its disk" : "Models", many(off.length, "model"), el("ul", { class: "models" }, off.map(row))) : null, m.may_load ? null : el("p", { class: "soft" }, "Only what it has loaded is tested here. To let the lab load others, change that in Edit.")] : null,
+      el("div", { class: "split" }, el("div", { class: "keys" }, key("Check again", (e) => attempt(e.target, () => api(`/api/machines/${m.id}/check`, {}))), m.models_path ? key("Read its model files", (e) => attempt(e.target, () => api(`/api/machines/${m.id}/packs`, {}), "Read. They’re in Fit now")) : null, key("Edit", () => { editing = m.id; draw(true); }, { disabled: busy || m.simulated })), m.simulated ? el("span", { class: "tag" }, "Simulated") : el("small", { class: "soft" }, now.ok ? now.engine || "" : ""))], true, true);
   }
   function form(m) {
     const inputs = {}, field = (name, title, help, attrs) => { inputs[name] = el("input", { id: `f-${name}`, value: (m && m[name]) || "", autocomplete: "off", spellcheck: "false", ...attrs }); return el("div", { class: "field" }, el("label", { for: `f-${name}` }, title), inputs[name], help ? el("small", null, help) : null); };
@@ -69,7 +73,7 @@ const Machines = (() => {
     const m = state.machines.find((x) => x.id === editing);
     if (editing) { root.replaceChildren(form(m)); if (force) root.querySelector("input").focus(); return; }
     const add = key("Add a machine", () => { editing = "new"; draw(true); }, { class: `key ${state.machines.length ? "dark" : "go large"}` });
-    root.replaceChildren(...(state.machines.length ? [el("div", { class: "machines" }, state.machines.map(machine)), el("div", null, add)]
+    root.replaceChildren(...(state.machines.length ? [el("div", null, state.machines.map(machine)), el("div", null, add)]
       : [el("p", { class: "answer" }, "Add the machine your models run on: this one, or another you can reach over SSH. To look around first with pretend machines, stop the lab and run gpulab demo."), el("div", null, add)]));
   }
   return {
@@ -83,29 +87,47 @@ const Machines = (() => {
 })();
 
 // ---------- the frame ----------
-const LAYERS = [Machines, Fit, Standardize, Benchmarks, Custom, SydeBy, Results], SHADES = ["#D9DCDC", "#CED2D2", "#C3C7C8", "#B8BDBE", "#ADB3B4", "#A3A9AA", "#999FA1"], LEAN = [[0, 0], [0, 7], [8, 0], [0, 6], [5, 0], [0, 8], [6, 0]], parts = {};
+function sheaf(id, name, subs, tells, fault) {  // a section of more than one part, told apart by keys in its bar
+  let body, at = subs[0];
+  return {
+    id, name, subs, fault, tells, at: () => at.id, update: (s) => at.update(s), shut() { if (at.shut) at.shut(); body = null; },
+    open(node, s, sub) { if (body && at.shut) at.shut(); at = subs.find((x) => x.id === sub) || at; body = el("div", { class: "part" }); node.replaceChildren(body); at.open(body, s); },
+  };
+}
+const LAYERS = [
+  sheaf("machines", "Machines", [Machines, Fit], Machines.tells, Machines.fault),
+  sheaf("standardize", "Standardize", [Standardize, Results], (s) => Standardize.tells(s) || Results.tells(s)),
+  Custom, SydeBy,
+];
+const SHADES = ["#CED2D2", "#C0C5C6", "#B1B7B8", "#A3A9AA"], LEAN = [[0, 0], [0, 7], [8, 0], [0, 6]], parts = {};
+const NAMES = { [Machines.id]: "Yours", [Fit.id]: "What fits", [Standardize.id]: "Tests", [Results.id]: "Results" };
+const holder = (id) => LAYERS.find((l) => l.id === id || (l.subs || []).some((s) => s.id === id));
 lab.show = (id) => show(id);
 lab.compare = (ids) => { Results.show(ids); show("results"); };
 lab.match = (prompt) => { SydeBy.add(prompt); show("sydeby"); };
 function build() {
   document.getElementById("lab").replaceChildren(...LAYERS.map((layer, i) => {
-    const tells = el("span", { class: "tells" }), head = el("button", { type: "button", class: "head", "aria-expanded": "false", "aria-controls": `in-${layer.id}`, on: { click: () => show(layer.id) } }, el("span", { class: "big" }, layer.name), tells), inner = el("div", { class: "inner", id: `in-${layer.id}` });
-    const box = el("section", { class: "layer", style: { "--shade": SHADES[i], "--l": `${LEAN[i][0]}px`, "--r": `${LEAN[i][1]}px` } }, el("h2", null, head), el("div", { class: "fold" }, el("div", null, inner)));
-    parts[layer.id] = { layer, box, head, tells, inner };
+    const tells = el("span", { class: "tells" }), head = el("button", { type: "button", class: "head", "aria-expanded": "false", "aria-controls": `in-${layer.id}`, on: { click: () => show(open !== layer.id && layer.at ? layer.at() : layer.id) } }, el("span", { class: "big" }, layer.name), tells), inner = el("div", { class: "inner", id: `in-${layer.id}` });
+    const tabs = layer.subs ? el("div", { class: "keys tabs", role: "group", "aria-label": `In ${layer.name}` }, layer.subs.map((s) => key(NAMES[s.id], () => show(s.id), { "data-part": s.id }))) : null;
+    const box = el("section", { class: "layer", style: { "--shade": SHADES[i], "--l": `${LEAN[i][0]}px`, "--r": `${LEAN[i][1]}px` } }, el("div", { class: "row" }, el("h2", null, head), tabs), el("div", { class: "fold" }, el("div", { class: "inside" }, inner)));
+    parts[layer.id] = { layer, box, head, tells, inner, tabs };
     return box;
   }));
 }
 function show(id) {
-  if (parts[open] && open !== id && parts[open].layer.shut) parts[open].layer.shut();
-  open = parts[id] ? id : LAYERS[0].id; history.replaceState(null, "", `#${open}`);
-  for (const p of Object.values(parts)) { const on = p.layer.id === open; p.box.classList.toggle("open", on); p.head.setAttribute("aria-expanded", String(on)); if (on) p.layer.open(p.inner, state); }
+  const to = holder(id) || LAYERS[0], was = parts[open];
+  if (was && was.layer !== to && was.layer.shut) was.layer.shut();
+  open = to.id;
+  for (const p of Object.values(parts)) { const on = p.layer === to; p.box.classList.toggle("open", on); p.head.setAttribute("aria-expanded", String(on)); if (on) { p.layer.open(p.inner, state, id); p.inner.parentNode.scrollTop = 0; } }
+  const at = to.subs ? to.at() : to.id; history.replaceState(null, "", `#${at}`);
+  if (to.subs) for (const k of parts[open].tabs.children) k.setAttribute("aria-pressed", String(k.dataset.part === at));
   tell();
 }
 function tell() { for (const p of Object.values(parts)) { const said = lost ? "The lab isn’t answering" : p.layer.tells(state); if (p.tells.textContent !== said) p.tells.textContent = said; p.box.classList.toggle("fault", lost || !!(p.layer.fault && p.layer.fault(state))); } }
 
 function heard(next) {
   const was = state; state = lab.state = next; lost = false;
-  if (!was) { build(); Results.refresh().then(tell); show(parts[open] ? open : state.machines.length ? "standardize" : "machines"); }
+  if (!was) { build(); Results.refresh().then(tell); show(holder(open) ? open : state.machines.length ? "standardize" : "machines"); }
   else { for (const p of Object.values(parts)) if (p.layer.id === open) p.layer.update(state); if (was.busy && !state.busy) Results.refresh().then(tell); }
   tell();
 }

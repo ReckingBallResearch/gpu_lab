@@ -45,7 +45,8 @@ A build's `fit.verdict` is `fits`, `spills` (runs, with that many GiB of experts
 }
 ```
 
-`tests` are `speed`, `exam`, `drift`, `recall`, `tools` and `together`, and `benchmarks` and `custom`, below. `size` is `quick`, `standard` or `long` (60, 150 or
+`tests` are `speed`, `exam`, `drift`, `recall`, `tools` and `together`, and `benchmarks` and `custom`, below. The job's `kind`
+is `standard`, `custom` or `match`. `size` is `quick`, `standard` or `long` (60, 150 or
 360 questions). `thinking` is `off`, `as it comes`, `low` or `high`. `reps` is how often each timing is taken, 1 to 10.
 Progress is in `job`, by `GET /api/state` or `/api/events`.
 
@@ -87,6 +88,10 @@ Only `task` is needed. A custom test adds `tries` (1 to 10), `thinking`, `temper
 | `GET /api/ladders/{id}/file` | One, as a file |
 | `GET`, `POST /api/voices`, `DELETE /api/voices/{id}` | Voices, in brief. Post the file itself; the same name is replaced |
 
+A prompt whose answer can be run has `"build": "page"` (an HTML page), or `"build": "js"` with `fn` (the function's name) and
+`tests`, up to 40: `{"args": [1, 2], "want": 3}`, or `{"args": [], "throws": true}`. A ladder may say how much `room` its answers
+need, and which `starter` it's about, like `blender`. One from a file can't bring an MCP server.
+
 A voice's file is `{"format": "gpulab-voice/1", "name": "...", "system": "..."}`, with, if you like, `note` (put before everything
 that's said), `tools` (as the chat API takes them), `results` (what each tool says, by name) and `questions`
 (`name`, `say`, `checks`). [An example](../gpulab/data/voice-example.json).
@@ -99,21 +104,41 @@ that's said), `tools` (as the chat API takes them), `results` (what each tool sa
 {
   "sides": [{"machine": "da812e79", "model": "one"}, {"machine": "da812e79", "model": "two"}],
   "ladder": {"name": "Mine", "rungs": [{"task": "Say hello"}]},
-  "options": {"blind": true, "thinking": "off", "temperature": 0, "room": 1500, "voice": null}
+  "options": {"blind": true, "thinking": "off", "temperature": 0, "room": 1500, "voice": null, "servers": ["practice"]}
 }
 ```
+
+`servers` are the MCP servers both sides may use, by `id`. With a voice too, the voice's own tools are still only played, and win where
+two share a name. An answer's `acts` are the MCP tools it called, and `picture` says there's a picture of what it made.
 
 | Request | Does |
 | --- | --- |
 | `GET /api/sydeby` | Every match, in brief |
 | `GET /api/sydeby/{id}` | One, with its answers. Until a blind one is revealed: no names beside the answers, and no speeds |
 | `POST /api/sydeby/{id}/vote` | `{"rung": 0, "pick": "left"}`: `left`, `right`, `tie`, `neither` or `null` |
+| `POST /api/sydeby/{id}/tested` | `{"rung": 0, "place": 0, "results": [{"ok": true, "got": "3"}]}`: how a function did on its tests, for the left (0) or right (1) answer. The page runs them, since the server runs no code |
 | `POST /api/sydeby/{id}/reveal` | Shows who's who, and closes the votes of a blind match |
+| `GET /api/sydeby/{id}/picture/{rung}/{place}` | A PNG of what the left (0) or right (1) answer made, once both are in |
 | `GET /api/sydeby/{id}/page` | It as one page that plays offline |
-| `DELETE /api/sydeby/{id}` | Deletes it |
+| `DELETE /api/sydeby/{id}` | Deletes it, and the files its models made |
 
-`mode` is `together` (asked at the same moment) or `turns`. An answer's `beat` is how it grew: pairs of milliseconds and
+`mode` is `together` (asked at the same moment) or `turns`. `shared` says they took turns because they worked in one program. An answer's `beat` is how it grew: pairs of milliseconds and
 characters.
+
+## MCP servers
+
+| Request | Does |
+| --- | --- |
+| `GET /api/mcp` | The servers a match may use, `practice` first. Each has its `tools` once it's been looked at, and `on`: the ones a model gets. A key is never sent back, only `has_key`, and settings only by name. `starters` are the ones ready to add |
+| `POST /api/mcp` | Adds one, or changes the one whose `id` you send. `where` is a command, an address, or another app's `mcpServers` settings as text; and if needed `name`, `key`, `env` (`NAME=value` lines) and `on`. It's looked at right away: `problem` says what went wrong. With `--token-file`, a command is refused |
+| `POST /api/mcp` | `{"starter": "blender"}` adds one of the `starters`, or puts it back to how it comes |
+| `POST /api/mcp/{id}/look` | Starts it, asks for its tools, and ends it |
+| `DELETE /api/mcp/{id}` | Forgets it |
+
+`{folder}` in a command becomes an empty folder for each side and prompt. For a server that works in a program that's open,
+`shared` makes the sides take turns, and `before` and `after` are what the lab does around each turn: one of the server's tools and
+what it's given, as `{"tool": "new_scene", "arguments": {}}` or typed as `new_scene {}`. `{folder}` works there too, and a
+`picture.png` left in it is shown in the match.
 
 ## Results
 

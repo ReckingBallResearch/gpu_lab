@@ -70,6 +70,11 @@ export function choices(name, all, now, set) {  // a row of keys, one of them on
   paint(); return el("div", { class: "field" }, el("span", null, name), box);
 }
 let made = 0;
+export function choose(name, groups, now, set) {  // one from a list, in the space of a line. `groups` are [title, [[value, text, off]]]
+  const id = `s-${++made}`, option = ([value, text, off]) => el("option", { value: String(value), selected: String(value) === String(now), disabled: off }, text);
+  const shown = groups.filter(([, all]) => all.length);
+  return el("div", { class: "field" }, el("label", { for: id }, name), el("select", { id, on: { change: (e) => set(e.target.value) } }, shown.map(([title, all]) => (title ? el("optgroup", { label: title }, all.map(option)) : all.map(option)))));
+}
 export function area(title, value, set, help, attrs) {
   const id = `a-${++made}`, box = el("textarea", { id, value: value || "", on: { input: () => set(box.value) }, ...attrs });
   return el("div", { class: "field" }, el("label", { for: id }, title), box, help ? el("small", null, help) : null);

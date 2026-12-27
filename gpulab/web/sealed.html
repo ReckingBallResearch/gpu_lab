@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Sealed</title>
+<script>
+// Where code a model wrote runs. This page belongs to nobody (its server and the page around it both seal it off): it can't see
+// the lab, keep anything, open anything, or reach a network. It's sent one thing: a page to become, or a function to test.
+(() => {
+  const EACH = 2000, ALL = 20000;  // milliseconds for one test, and for all of a function's
+  const tell = (message) => parent.postMessage(message, "*");
+  function say(v, deep = 0) {  // a value in words, the same for the same value whatever order its keys are in
+    if (v === undefined) return "nothing"; if (typeof v === "number") return Number.isFinite(v) ? String(+v.toPrecision(12) + 0) : String(v);
+    if (v === null || typeof v !== "object") return typeof v === "function" ? "a function" : typeof v === "bigint" ? `${v}n` : JSON.stringify(v);
+    if (deep > 40) return "…"; if (Array.isArray(v)) return `[${Array.from(v, (x) => say(x, deep + 1)).join(", ")}]`;
+    if (v instanceof Map || v instanceof Set) return `a ${v.constructor.name}`;
+    return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}: ${say(v[k], deep + 1)}`).join(", ")}}`;
+  }
+  function test({ code, fn, tests }) {
+    const results = [], end = performance.now() + ALL; let clock = 0;
+    const source = `self.module = { exports: {} }; self.exports = self.module.exports;\n${code}\n;(() => { const say = ${say}, made = typeof ${fn} === "function" ? ${fn} : typeof self.module.exports === "function" ? self.module.exports : self.module.exports[${JSON.stringify(fn)}];
+      const tell = self.postMessage.bind(self); self.addEventListener("message", async (e) => { const { args, i } = e.data; if (typeof made !== "function") { tell({ i, none: true }); return; } try { tell({ i, got: say(await made(...args)) }); } catch (error) { tell({ i, threw: String((error && error.message) || error).slice(0, 200) }); } }); tell({ up: true }); })();`;
+    const finish = () => { clearTimeout(clock); tell({ results }); };
+    function from(i) {
+      if (i >= tests.length) { finish(); return; }
+      let worker; const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+      const next = (ok, got, afresh) => {
+        clearTimeout(clock); results.push({ ok, got }); i += 1;
+        if (performance.now() > end) while (results.length < tests.length) results.push({ ok: false, got: "not reached in time" });
+        if (results.length >= tests.length) { worker.terminate(); finish(); } else if (afresh) { worker.terminate(); from(i); } else ask();
+      };
+      const wait = () => { clearTimeout(clock); clock = setTimeout(() => next(false, "nothing in 2 seconds", true), EACH); };
+      const ask = () => { wait(); worker.postMessage({ i, args: tests[i].args }); };
+      const broken = (why) => { clearTimeout(clock); while (results.length < tests.length) results.push({ ok: false, got: why }); worker?.terminate(); finish(); };
+      try { worker = new Worker(url); } catch (error) { broken(`can’t be run here: ${error.message}`); return; }
+      worker.onerror = (e) => { e.preventDefault(); broken(`the code doesn’t run: ${e.message || "it can’t be read"}`); };
+      worker.onmessage = ({ data }) => {
+        if (data.up) { ask(); return; } if (data.i !== i) return; const want = tests[i];
+        if (data.none) broken(`there’s no function ${fn}`); else if (want.throws) next(data.threw !== undefined, data.threw !== undefined ? `an error: ${data.threw}` : data.got); else next(data.got === say(want.want), data.threw !== undefined ? `an error: ${data.threw}` : data.got);
+      };
+      wait();
+    }
+    from(0);
+  }
+  addEventListener("message", ({ source, data }) => {
+    if (source !== parent || !data) return;
+    if (typeof data.page === "string") {  // what goes wrong in it is passed on, so a page that broke doesn't just look empty
+      const watch = `<script>addEventListener("error", (e) => parent.postMessage({ broke: String(e.message || "Something in it won’t load").slice(0, 200) }, "*"), true)<\/script>`, at = (/^\s*<!doctype[^>]*>/i.exec(data.page) || [""])[0].length;
+      document.open(); document.write(data.page.slice(0, at) + watch + data.page.slice(at)); document.close();
+    } else if (typeof data.code === "string") test(data);
+  });
+  tell({ ready: true });
+})();
+</script>
+</html>

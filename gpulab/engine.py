@@ -34,6 +34,7 @@ class Reply:
     write_tok_s: float | None = None
     clock: str = "lab"
     finish: str = ""
+    calls_left: bool = False  # it was stopped while it was still calling tools
 
 
 def _message(text: str, status: int) -> str:

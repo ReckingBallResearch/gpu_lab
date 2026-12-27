@@ -1,5 +1,5 @@
-// What Standardize, Benchmarks, Custom and SydeBy share: picking models, the settings, the job under way, checks and voices.
-import { api, attempt, choices, el, fill, key, readFile, toast } from "/web/ui.js";
+// What Standardize, Custom and SydeBy share: lists that fold away, picking models, the settings, the job under way, checks and voices.
+import { api, attempt, choices, choose, el, fill, key, list, many, readFile, toast } from "/web/ui.js";
 import { CHECKS } from "/web/replay.js";
 
 export const lab = { state: null, show() {}, compare() {}, match() {} };
@@ -11,23 +11,39 @@ export const shapeOf = () => JSON.stringify(lab.state.machines.map((m) => [m.id,
 const stateWords = (r) => (r.x.state === "loaded" ? "Loaded" : r.ok ? "Will be loaded" : r.m.now.ok ? "Not loaded" : "");
 const buildOf = (r) => (r.x.file && r.x.file !== r.x.name ? r.x.file : r.m.simulated ? "Pretend model" : "");
 
-export function modelList(row) {  // the models by machine, each drawn by `row`
-  const all = models();
-  return lab.state.machines.length ? lab.state.machines.map((m) => el("fieldset", null, el("legend", null, el("h3", null, m.name)), m.now.ok ? null : el("p", { class: "soft" }, "Not answering"),
-    el("ul", { class: "pick" }, all.filter((r) => r.m === m).map((r) => el("li", null, el("label", { class: r.ok ? "" : "off" }, row(r), el("span", { class: "wrap" }, el("b", null, r.x.name), el("small", null, buildOf(r))), el("span", { class: "soft" }, stateWords(r)))))))) : [el("p", { class: "answer" }, "Add a machine first, in Machines.")];
+// ---------- lists that fold away ----------
+const kept = (() => { try { return JSON.parse(localStorage.getItem("gpulab-open") || "{}"); } catch { return {}; } })();
+export function drop(id, title, says, inside, open = false, big = false) {  // a list under a line that says what's in it. Which are open is remembered
+  const told = el("span", { class: "says" }, says), node = el("details", { class: big ? "drop chief" : "drop", open: id in kept ? kept[id] : open }, el("summary", { on: { click: () => { kept[id] = !node.open; try { localStorage.setItem("gpulab-open", JSON.stringify(kept)); } catch { /* it's only remembered until the lab closes */ } } } }, el("span", { class: "what" }, title), told), el("div", { class: "stack" }, inside));
+  node.tell = (...next) => fill(told, next); return node;
+}
+export const foldTo = (id, open) => { kept[id] = open; };
+export const goBar = (...inside) => el("div", { class: "go-bar" }, inside);
+
+export function modelList(row, says) {  // the models by machine, each machine a list that folds
+  const all = models(), few = all.length <= 8;
+  return lab.state.machines.length ? lab.state.machines.map((m) => { const own = all.filter((r) => r.m === m); return drop(`pick-${m.id}`, m.name, m.now.ok ? says(own) : "Not answering",
+    el("ul", { class: "pick" }, own.map((r) => el("li", null, el("label", { class: r.ok ? "" : "off" }, row(r), el("span", { class: "wrap" }, el("b", null, r.x.name), el("small", null, buildOf(r))), el("span", { class: "soft" }, stateWords(r)))))), few); }) : [el("p", { class: "answer" }, "Add a machine first, in Machines.")];
+}
+export function sidePicker(name, now, set) {  // one model, in one line
+  const all = models(), off = (r) => (r.m.now.ok ? "not loaded" : "not answering"), one = all.find((r) => r.id === now);
+  const pick = choose(name, [["", [["", all.length ? "Pick a model" : "Add a machine first, in Machines"]]], ...lab.state.machines.map((m) => [m.name, all.filter((r) => r.m === m).map((r) => [r.id, r.x.state === "loaded" ? `${r.x.name}, loaded` : r.ok ? r.x.name : `${r.x.name}, ${off(r)}`, !r.ok])])], one && one.ok ? now : "", set);
+  pick.append(el("small", { class: "wrap" }, one ? [buildOf(one), one.x.state === "loaded" || !one.ok ? "" : "It will be loaded, and the model there now put back after"].filter(Boolean).join(". ") : "")); return pick;
 }
 export function picker(changed) {  // any number of models; the same ones stay picked from one section to the next
-  const node = el("div", { class: "stack" }); let shape = "";
+  const node = el("div", { class: "folds" }); let shape = "";
+  const says = (own) => { const on = own.filter((r) => r.ok && chosen.has(r.id)).map((r) => r.x.name); return on.length > 3 ? `${on.length} picked` : on.length ? `${list(on)} picked` : many(own.length, "model"); };
+  const tell = () => { const all = models(); [...node.querySelectorAll(".drop")].forEach((d, i) => { const m = lab.state.machines[i]; if (m && m.now.ok) d.tell(says(all.filter((r) => r.m === m))); }); };
   const paint = () => {
     const ok = models().filter((r) => r.ok).map((r) => r.id); for (const id of [...chosen]) if (!ok.includes(id)) chosen.delete(id);
     const all = (on) => () => { chosen.clear(); if (on) ok.forEach((id) => chosen.add(id)); paint(); changed(); };
-    fill(node, modelList((r) => el("input", { type: "checkbox", checked: chosen.has(r.id), disabled: !r.ok, on: { change: (e) => { if (e.target.checked) chosen.add(r.id); else chosen.delete(r.id); changed(); } } })), ok.length > 1 ? el("div", { class: "keys" }, key("Pick all", all(true)), key("Pick none", all(false))) : null);
+    fill(node, modelList((r) => el("input", { type: "checkbox", checked: chosen.has(r.id), disabled: !r.ok, on: { change: (e) => { if (e.target.checked) chosen.add(r.id); else chosen.delete(r.id); tell(); changed(); } } }), says), ok.length > 1 ? el("div", { class: "keys" }, key("Pick all", all(true)), key("Pick none", all(false))) : null);
   };
   return { node, count: () => entries().length, update() { const next = shapeOf(); if (next !== shape) { shape = next; paint(); } }, entries };
 }
 
 // ---------- the job under way ----------
-export const PLACES = { standard: ["standardize", "Standardize"], benchmarks: ["benchmarks", "Benchmarks"], custom: ["custom", "Custom"], match: ["sydeby", "SydeBy"] };
+export const PLACES = { standard: ["standardize", "Standardize"], custom: ["custom", "Custom"], match: ["sydeby", "SydeBy"] };
 export const mine = (kind) => (lab.state.job && lab.state.job.kind === kind ? lab.state.job : null);
 export const tellJob = (kind, idle) => { const j = mine(kind); return j && lab.state.busy ? `${j.note || "Running"}${j.of ? `, ${Math.round((100 * j.done) / j.of)}%` : ""}` : j && j.state === "failed" ? "Something went wrong" : idle; };
 export const stopKey = () => key("Stop", (e) => attempt(e.target, () => api("/api/bench/stop", {}), "Stopped"), { class: "key go" });
@@ -51,9 +67,11 @@ export async function begin(button, root, body) { if (await attempt(button, () =
 export const startWords = (n, one, more) => (lab.state.busy ? "Something is running" : n > 1 ? more.replace("#", n) : one);
 
 // ---------- settings ----------
-export const thinking = (o) => choices("Thinking", [["Off", "off"], ["Low", "low"], ["High", "high"], ["As it comes", "as it comes"]], o.thinking, (v) => { o.thinking = v; });
-export const room = (o) => choices("Room to answer, in tokens", [["500", 500], ["1,500", 1500], ["4,000", 4000], ["16,000", 16000]], o.room, (v) => { o.room = v; });
-export const variety = (o) => choices("Wording", [["The same every time", 0], ["Some variety", 0.7]], o.temperature, (v) => { o.temperature = v; });
+const THINKS = { off: "thinking off", low: "thinks a little", high: "thinks hard", "as it comes": "thinks as it likes" };
+export const howSaid = (o) => [THINKS[o.thinking], o.temperature ? "some variety" : "the same every time", `up to ${o.room.toLocaleString("en-US")} tokens`].join(", ");
+export const thinking = (o, changed = () => {}) => choices("Thinking", [["Off", "off"], ["Low", "low"], ["High", "high"], ["As it comes", "as it comes"]], o.thinking, (v) => { o.thinking = v; changed(); });
+export const room = (o, changed = () => {}) => choices("Room to answer, in tokens", [["500", 500], ["1,500", 1500], ["4,000", 4000], ["16,000", 16000]], o.room, (v) => { o.room = v; changed(); });
+export const variety = (o, changed = () => {}) => choices("Wording", [["The same every time", 0], ["Some variety", 0.7]], o.temperature, (v) => { o.temperature = v; changed(); });
 
 // ---------- what a good answer must have ----------
 export function checksEditor(list, changed) {

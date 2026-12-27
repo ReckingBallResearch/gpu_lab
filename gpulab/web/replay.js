@@ -98,6 +98,7 @@ export function bout(root, first, { vote, reveal, more, keep, back } = {}) {
     testing = false;
   }
   function words(p, text, live) { const low = p.body.scrollHeight - p.body.scrollTop - p.body.clientHeight < 60; fill(p.body, prose(text)); if (live && low) p.body.scrollTop = p.body.scrollHeight; }
+  const pictureOf = (a, i, name) => el("img", { class: "made", alt: `What ${name} made`, src: a.picture === true ? `/api/sydeby/${match.id}/picture/${at}/${places(match.rungs[at])[i]}` : a.picture });
   function drawPanes() {
     const r = match.rungs[at], both = answers(r), who = names(), won = chosen(r);
     panes.forEach((p, i) => {
@@ -106,11 +107,11 @@ export function bout(root, first, { vote, reveal, more, keep, back } = {}) {
       fill(p.name, who[i], !blind() && won === i ? el("span", { class: "won" }, "Picked") : null); p.clock.textContent = ""; fill(p.foot);
       if (play && a && !runs()) { const t = Math.min(play.t, ended(a)); p.clock.textContent = `${(t / 1000).toFixed(1)} s`; words(p, a.problem ? "" : upto(a, play.t), true); if (play.t < ended(a)) return; }
       else if (a && runs()) { if (p.body.firstChild !== stand.nodes[i]) fill(p.body, stand.nodes[i]); }
-      else if (a) words(p, a.text);
+      else if (a) { words(p, a.text); if (a.picture && !a.problem) p.body.prepend(pictureOf(a, i, who[i])); }
       else if (live) { p.clock.textContent = `${live.doing ? `Using ${live.doing}, ` : ""}${live.seconds.toFixed(1)} s`; if (live.text) words(p, live.text, true); else fill(p.body, el("p", { class: "soft" }, live.thinking ? "Thinking" : "Reading")); return; }
       else { fill(p.body, el("p", { class: "soft" }, job ? (blind() ? "Answers show here once both are in." : "Its turn is coming.") : "No answer: the match ended before this one.")); return; }
       if (a.problem) fill(p.body, el("p", { class: "fault-note" }, a.problem), a.text ? prose(a.text) : null); else if (!a.text) fill(p.body, el("p", { class: "soft" }, "It said nothing."));
-      fill(p.foot, runs() && stand.nodes[i].broke ? el("p", { class: "fault-note" }, `Its code went wrong: ${stand.nodes[i].broke}`) : null, blind() ? null : el("p", { class: "num" }, facts(a)), a.acts && a.acts.length ? actList(a) : a.used && a.used.length ? el("p", null, `Used ${[...new Set(a.used)].join(", ")}`) : null, a.folder && !blind() ? el("p", { class: "wrap" }, `It left files in ${a.folder}`) : null, r.build === "js" ? (a.tested ? testList(r, a.tested) : el("p", { class: "soft" }, "Being tested")) : null, a.cut ? el("p", null, el("span", { class: "tag" }, "Cut off: it ran out of room")) : null, r.checks.length ? checkList(r.checks, a.passed) : null);
+      fill(p.foot, runs() && stand.nodes[i].broke ? el("p", { class: "fault-note" }, `Its code went wrong: ${stand.nodes[i].broke}`) : null, blind() ? null : el("p", { class: "num" }, facts(a)), a.acts && a.acts.length ? actList(a) : a.used && a.used.length ? el("p", null, `Used ${[...new Set(a.used)].join(", ")}`) : null, a.folder && !blind() ? el("p", { class: "wrap where" }, `It left files in ${a.folder}`) : null, r.build === "js" ? (a.tested ? testList(r, a.tested) : el("p", { class: "soft" }, "Being tested")) : null, a.unkept && !blind() ? el("p", { class: "fault-note" }, a.unkept) : null, a.cut ? el("p", null, el("span", { class: "tag" }, "Cut off: it ran out of room")) : null, r.checks.length ? checkList(r.checks, a.passed) : null);
     });
   }
   function drawBar() {
@@ -136,7 +137,7 @@ export function bout(root, first, { vote, reveal, more, keep, back } = {}) {
       el("div", { class: "scroll" }, el("table", null, el("thead", null, el("tr", null, el("th", null, ""), who.map((w) => el("th", { scope: "col" }, el("b", null, w))))), el("tbody", null,
         t.voted ? row("Picked", (i) => String(t.votes[i])) : null, row("Tests passed", (i) => (t.tested[i] ? `${t.worked[i]} of ${t.tested[i]}` : "")), row("Checks passed", (i) => (t.asked[i] ? `${t.passed[i]} of ${t.asked[i]}` : "")), row("Tokens a second, middle prompt", (i) => whole(t.write[i])), row("First word, middle prompt", (i) => (t.first_s[i] == null ? "" : `${t.first_s[i].toFixed(2)} s`)), row("All of it", (i) => (t.seconds[i] ? `${t.seconds[i].toFixed(1)} s` : "")),
         row("Build", (i) => s[i].file || ""), row("Card", (i) => cardOf(s[i])), row("Engine", (i) => [s[i].engine, s[i].kv && `context kept as ${s[i].kv}`].filter(Boolean).join(", ")), row("Context", (i) => (s[i].context ? tokens(s[i].context) : ""))))),
-      el("p", { class: "soft" }, `${match.mode === "turns" ? "They took turns, since both couldn’t stay loaded at once. Played back, both start together." : "Both were asked at the same moment."} Same words, seed and settings: thinking ${match.options.thinking}, temperature ${match.options.temperature}, up to ${whole(match.options.room)} tokens.${match.servers.length ? ` Same tools, from ${list(match.servers)}.` : ""}${t.asked[0] ? " Checks see only what can be counted, not which answer is better." : ""}`));
+      el("p", { class: "soft" }, `${match.mode === "turns" ? `They took turns, since both ${match.shared ? "worked in the same program" : "couldn’t stay loaded at once"}. Played back, both start together.` : "Both were asked at the same moment."} Same words, seed and settings: thinking ${match.options.thinking}, temperature ${match.options.temperature}, up to ${whole(match.options.room)} tokens.${match.servers.length ? ` Same tools, from ${list(match.servers)}.` : ""}${t.asked[0] ? " Checks see only what can be counted, not which answer is better." : ""}`));
   }
   function draw() {
     const r = match.rungs[at];

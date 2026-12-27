@@ -20,7 +20,7 @@ from pathlib import Path
 import aiohttp
 from aiohttp import web
 
-from . import __version__, checks, compare, custom, fit, mcp, sydeby, voices
+from . import __version__, checks, compare, custom, fit, mcp, starters, sydeby, voices
 from .benchmarks import Benchmarks
 from .config import ConfigError, Machines, public
 from .engine import EngineError
@@ -466,16 +466,19 @@ def build(lab: Lab) -> web.Application:
     # ---------- MCP servers ----------
     @routes.get("/api/mcp")
     async def all_servers(request: web.Request) -> web.Response:
-        return web.json_response({"servers": lab.servers.public()})
+        return web.json_response({"servers": lab.servers.public(), "starters": [
+            {k: s[k] for k in ("id", "name", "about", "needs", "from")} for s in starters.STARTERS]})
 
     @routes.post("/api/mcp")
     async def keep_server(request: web.Request) -> web.Response:
-        """Add a server or change one. A command is run here, so it's only taken while the lab answers this computer alone."""
+        """Add a server, a starter by its id, or change one. A command is run here, so it's only taken while the lab answers this
+        computer alone."""
         raw = await body(request)
-        if lab.token and raw.get("where") is not None and mcp.check_server(raw)["command"]:
+        starter = raw.get("starter")
+        if lab.token and (starter or raw.get("where") is not None and mcp.check_server(raw)["command"]):
             raise ValueError("A server that’s a command can only be added while the lab listens on this computer alone")
-        server, problem = lab.servers.put(raw), ""
-        if raw.get("where") is not None or server["on"] is None:
+        server, problem = lab.servers.start(str(starter)) if starter else lab.servers.put(raw), ""
+        if starter or raw.get("where") is not None or server["on"] is None:
             try:
                 await lab.servers.look(lab.session, server["id"])
             except mcp.McpError as err:
@@ -526,12 +529,20 @@ def build(lab: Lab) -> web.Application:
         lab.store.save_match(match["id"], match)
         return web.json_response(sydeby.view(match))
 
+    @routes.get(r"/api/sydeby/{id:\d+}/picture/{rung:\d+}/{place:[01]}")
+    async def match_picture(request: web.Request) -> web.Response:
+        at = {k: int(v) for k, v in request.match_info.items()}
+        found = sydeby.picture_at(lab.store.match(at["id"]), at["rung"], at["place"], lab.runner.folder(at["id"]))
+        if found is None:
+            raise LookupError("there's no picture of that")
+        return web.Response(body=found, content_type="image/png", headers={"Cache-Control": "no-store"})
+
     @routes.get(r"/api/sydeby/{id:\d+}/page")
     async def match_page(request: web.Request) -> web.Response:
         match = lab.store.match(int(request.match_info["id"]))
         if match["status"] == "running" or not match["revealed"]:
             raise ValueError("Finish judging this match first: its page has the names on it")
-        return download(sydeby.page(match), "text/html", f"sydeby-{filename(match['ladder']['name'])}-{match['id']}.html")
+        return download(sydeby.page(match, lab.runner.folder(match["id"])), "text/html", f"sydeby-{filename(match['ladder']['name'])}-{match['id']}.html")
 
     @routes.delete(r"/api/sydeby/{id:\d+}")
     async def drop_match(request: web.Request) -> web.Response:

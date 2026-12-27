@@ -91,13 +91,13 @@ class Sim:
             names, last = {t["function"]["name"] for t in body.get("tools") or []}, 0
             for m in body["messages"]:
                 last = 0 if m["role"] == "user" else last + bool(m.get("tool_calls"))
-            steps = known.get("steps") or []
+            steps = known.get("others" if "others" in known and list(self.files).index(model) % 2 else "steps") or []
             if last < len(steps) and all(c["name"] in names for c in steps[last]):
                 return "", [{"name": c["name"], "arguments": json.dumps(c["arguments"])} for c in steps[last]], "tool_calls"
             calls = [c.strip() for c in (known.get("call") or "").split(",") if c.strip() in names]
             if calls and body["messages"][-1]["role"] == "user":
                 return "", [{"name": c, "arguments": "{}"} for c in calls], "tool_calls"
-            if known["even"]:
+            if known["even"] or "others" in known:
                 return known["texts"][list(self.files).index(model) % 2], [], "stop"
             return known["texts"][_draw("sample", model, words, body.get("seed")) * (0.6 + 0.5 * known["level"]) > skill * 0.62], [], "stop"
         fetched = self.find(words)

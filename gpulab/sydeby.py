@@ -14,21 +14,25 @@ import random
 import re
 import statistics
 from importlib.resources import files
+from pathlib import Path
 
 from . import compare, custom
+from .starters import STARTERS
 
 RUNGS = 12
 PICKS = ("left", "right", "tie", "neither")
 ALONE = ("default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; "
          "media-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'")
 """What a saved match may load: only what's inside it. The frame its pages run in is under the same rules."""
+PICTURE = 12 << 20
+"""The largest picture shown, in bytes."""
 BEAT = 60
 """Milliseconds between the points kept of how an answer grew: enough to play it back."""
 
 
 def ladder(raw: dict) -> dict:
     """A ladder as it's kept. `room` is the room its answers need, and `practice` says it asks about the practice shop, the one
-    server a file may name: it comes with the lab."""
+    server a file may name: it comes with the lab. `starter` says which of starters.py it's about, which adds nothing."""
     if not isinstance(raw, dict) or not isinstance(raw.get("rungs"), list) or not 1 <= len(raw["rungs"]) <= RUNGS:
         raise ValueError(f"a ladder has 1 to {RUNGS} prompts")
     name, about = str(raw.get("name") or "").strip()[:120], str(raw.get("about") or "").strip()[:400]
@@ -40,7 +44,8 @@ def ladder(raw: dict) -> dict:
             raise ValueError(f"Prompt {i}: {err}") from None
     room = int(custom.number(raw, "room", 0, 0, custom.ROOM[1]))
     return {"name": name or "My ladder", "about": about, "rungs": rungs, **({"room": room} if room else {}),
-            **({"practice": True} if raw.get("practice") is True else {})}
+            **({"practice": True} if raw.get("practice") is True else {}),
+            **({"starter": raw["starter"]} if raw.get("starter") in [s["id"] for s in STARTERS] else {})}
 
 
 def built_in() -> list[dict]:
@@ -113,19 +118,40 @@ def tally(match: dict) -> dict:
                         for i in (0, 1)]}
 
 
+def place_of(n: int, i: int) -> str:
+    """The folder of one side's work on one prompt, in its match's own."""
+    return f"{n + 1}-{('first', 'second')[i]}"
+
+
+def picture(folder: Path) -> bytes | None:
+    """The picture of what a side made, where a step after its turn left one."""
+    path = folder / "picture.png"
+    if not path.is_file() or path.is_symlink() or path.stat().st_size > PICTURE:
+        return None
+    data = path.read_bytes()
+    return data if data.startswith(b"\x89PNG\r\n\x1a\n") else None
+
+
+def picture_at(match: dict, rung: int, place: int, folder: Path) -> bytes | None:
+    """The picture on the left (0) or right (1), once both answers are in."""
+    if not 0 <= rung < len(match["rungs"]) or place not in (0, 1) or not all(match["rungs"][rung]["answers"]):
+        return None
+    return picture(folder / place_of(rung, 1 - place if match["rungs"][rung]["flip"] else place))
+
+
 def view(match: dict) -> dict:
     """The match as the page may see it. Until a blind one is revealed: the answers in their shuffled places, and no names,
     speeds or tools beside them."""
     blind = not match["revealed"]
     out = {k: match[k] for k in ("id", "at", "status", "ladder", "options", "voice", "mode", "revealed", "simulated", "problem")}
-    out["servers"] = match.get("servers", [])
+    out |= {"servers": match.get("servers", []), "shared": match.get("shared", False)}
     rungs = []
     for r in match["rungs"]:
         order = (1, 0) if r["flip"] else (0, 1)
         answers = [r["answers"][i] for i in order]
         if blind:  # one alone would give away whose turn it was
             both = all(answers)
-            answers = [{k: a[k] for k in ("text", "passed", "cut", "problem", "tested") if k in a} if both else None for a in answers]
+            answers = [{k: a[k] for k in ("text", "passed", "cut", "problem", "tested", "picture") if k in a} if both else None for a in answers]
         vote = r["vote"]
         rungs.append({k: r[k] for k in (*custom.FIELDS, "checks", "build", "fn", "tests") if k in r} | {
             "answers": answers, "order": None if blind else list(order),
@@ -169,16 +195,20 @@ def tested(match: dict, rung: int, place: int, results: list) -> None:
         {"ok": t.get("ok") is True, "got": str(t.get("got") or "")[:300]} for t in results]
 
 
-def page(match: dict) -> str:
+def page(match: dict, folder: Path | None = None) -> str:
     """A match as one page that plays anywhere, offline: what was asked, what was answered and how fast, and the score. It
     leaves out machines' names, a voice's instructions, any system prompt, which servers gave the tools, and what was put into
-    a tool and what came out: those can hold anything on this computer."""
+    a tool and what came out: those can hold anything on this computer. Pictures of what was made, from the match's `folder`,
+    go inside it."""
     seen = view(match)
     seen["servers"] = []
     seen["sides"] = [{k: s.get(k) for k in ("model", "file", "context", "kv", "engine", "cards")} for s in seen["sides"]]
-    for r in seen["rungs"]:
+    for n, r in enumerate(seen["rungs"]):
         r.pop("role")
-        r["answers"] = [a and {k: v for k, v in a.items() if k != "folder"} | (
+        for place, a in enumerate(r["answers"]):
+            if a and a.pop("picture", None) and folder and (data := picture_at(match, n, place, folder)):
+                a["picture"] = "data:image/png;base64," + base64.b64encode(data).decode()
+        r["answers"] = [a and {k: v for k, v in a.items() if k not in ("folder", "unkept")} | (
             {"acts": [{k: act[k] for k in ("tool", "ok", "seconds")} for act in a["acts"]]} if a.get("acts") else {}) for a in r["answers"]]
     web = files("gpulab").joinpath("web")
 

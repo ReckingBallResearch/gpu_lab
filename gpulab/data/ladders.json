@@ -1651,6 +1651,80 @@
      ]
     }
    ]
+  },
+  {
+   "name": "In Blender",
+   "about": "Six things to build in Blender, from a cube on a floor to a wrecking ball going through a wall. Each is pictured, so you judge what was made",
+   "room": 8000,
+   "starter": "blender",
+   "rungs": [
+    {
+     "name": "A red cube",
+     "task": "Make a floor 8 metres across and a red cube, 2 metres on each side, standing on the middle of it.",
+     "shape": "Work in the scene that's open in Blender, with the tools you have. Use metres, and stand things on z = 0. When it's built, say in one sentence what's there.",
+     "checks": [
+      {
+       "kind": "calls",
+       "value": "execute_blender_code"
+      }
+     ]
+    },
+    {
+     "name": "A snowman",
+     "task": "Build a snowman about 2 metres tall: three balls of snow, coal eyes, a carrot nose, two stick arms and a black top hat.",
+     "shape": "Work in the scene that's open in Blender, with the tools you have. Use metres, and stand things on z = 0. When it's built, say in one sentence what's there.",
+     "checks": [
+      {
+       "kind": "calls",
+       "value": "execute_blender_code"
+      }
+     ]
+    },
+    {
+     "name": "Dinner for four",
+     "task": "Build a round wooden table with four chairs evenly round it. Every chair has a back, faces the table, and is tucked in a little without touching it.",
+     "shape": "Work in the scene that's open in Blender, with the tools you have. Use metres, and stand things on z = 0. When it's built, say in one sentence what's there.",
+     "checks": [
+      {
+       "kind": "calls",
+       "value": "execute_blender_code"
+      }
+     ]
+    },
+    {
+     "name": "Up and round",
+     "task": "Build a spiral staircase: 20 steps round a pole, one whole turn from the ground to 4 metres up, with a post on the outer end of every step and a handrail that follows the posts.",
+     "shape": "Work in the scene that's open in Blender, with the tools you have. Use metres, and stand things on z = 0. When it's built, say in one sentence what's there.",
+     "checks": [
+      {
+       "kind": "calls",
+       "value": "execute_blender_code"
+      }
+     ]
+    },
+    {
+     "name": "A lighthouse",
+     "task": "Build a lighthouse on a rock in the sea: a tapering tower with red and white bands, a door, a railed gallery, a glass lantern room with a lit lamp inside, and a red dome on top.",
+     "shape": "Work in the scene that's open in Blender, with the tools you have. Use metres, and stand things on z = 0. When it's built, say in one sentence what's there.",
+     "checks": [
+      {
+       "kind": "calls",
+       "value": "execute_blender_code"
+      }
+     ]
+    },
+    {
+     "name": "Through the wall",
+     "task": "Build the moment a wrecking ball goes through a brick wall: a crane with its jib out over the wall, the ball on its cable, swung to one side, a hole in a wall of separate bricks laid in courses, and the knocked-out bricks flying and fallen on the far side.",
+     "shape": "Work in the scene that's open in Blender, with the tools you have. Use metres, and stand things on z = 0. When it's built, say in one sentence what's there.",
+     "checks": [
+      {
+       "kind": "calls",
+       "value": "execute_blender_code"
+      }
+     ]
+    }
+   ]
   }
  ]
 }

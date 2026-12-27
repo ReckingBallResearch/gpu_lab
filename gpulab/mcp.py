@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import glob
 import json
 import os
 import re
@@ -23,19 +24,21 @@ import shutil
 import sys
 import urllib.parse
 from collections import deque
+from importlib.resources import files
 from pathlib import Path
 
 import aiohttp
 
-from . import __version__, practice
+from . import __version__, practice, starters
 from .config import ConfigError
 
 MODERN = ("2026-07-28",)
 LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 ERRORS = (-32020, -32021, -32022)
 """What only a server of the newer kind answers: the wrong headers, a missing capability, a version it doesn't have."""
-PROBE, START, CALL = 5.0, 90.0, 60.0
-"""Seconds: before trying the older greeting, for a server to start (npx may be fetching it), and for one call."""
+PROBE, START, CALL, STEP = 5.0, 180.0, 60.0, 240.0
+"""Seconds: before trying the older greeting, for a server to start (npx may be fetching it), for one call, and for a step the
+lab takes around a turn."""
 TOOLS, SAID = 64, 20_000
 """The most tools a match may have, and the most characters of a result a model is given."""
 PRACTICE = {"id": "practice", "name": "Practice shop", "command": [sys.executable, "-m", "gpulab.practice"], "url": "", "key": "",
@@ -46,6 +49,16 @@ PASSED_ON = ("HOME", "LOGNAME", "PATH", "SHELL", "TERM", "USER", "LANG", "TMPDIR
              "USERPROFILE", "COMSPEC", "PROGRAMFILES", "PROGRAMDATA", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE",
              "NODE_EXTRA_CA_CERTS")
 """What a command gets of this computer's settings. The rest may hold secrets, so the owner gives it what it needs."""
+USUAL = ("/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin", "~/.cargo/bin", "~/.volta/bin", "~/.nvm/versions/node/*/bin")
+"""Where npx and uvx are on a Mac, which doesn't tell an app that's opened from its icon."""
+
+
+def paths() -> str:
+    known = os.environ.get("PATH", "").split(os.pathsep)
+    if os.name != "nt":
+        more = [p for u in USUAL for p in sorted(glob.glob(os.path.expanduser(u)), key=os.path.getmtime, reverse=True)]
+        known += [p for p in more if p not in known]
+    return os.pathsep.join(known)
 
 
 class McpError(Exception):
@@ -89,6 +102,19 @@ def pasted(text: str) -> dict:
         raise ConfigError("That isn't a server's settings: they have a command or a url in them") from None
 
 
+def step(raw, name: str) -> dict | None:
+    """What the lab does with a tool of the server's around a turn: {"tool", "arguments"}, or that typed as `tool {...}`."""
+    if isinstance(raw, str):
+        tool, _, rest = raw.strip().partition(" ")
+        try:
+            raw = {"tool": tool, "arguments": json.loads(rest or "{}")} if tool else None
+        except ValueError:
+            raise ConfigError(f"Write what to do {name} each turn as a tool's name, then what it's given, like new_scene {{\"empty\": true}}") from None
+    if raw and (not isinstance(raw, dict) or not isinstance(raw.get("tool"), str) or not isinstance(raw.get("arguments", {}), dict)):
+        raise ConfigError(f"{name} is a tool and its arguments")
+    return {"tool": raw["tool"], "arguments": raw.get("arguments", {})} if raw else None
+
+
 def check_server(raw: dict, old: dict | None = None) -> dict:
     """A server as it's kept. A key or setting left out keeps the one already there."""
     if not isinstance(raw, dict):
@@ -124,7 +150,9 @@ def check_server(raw: dict, old: dict | None = None) -> dict:
     return {"id": old.get("id") or secrets.token_hex(4), "name": name or url.hostname or Path(made["command"][0]).stem,
             "command": made["command"] or [], "url": made["url"] or "", "on": on,
             "env": env if isinstance(env, dict) else made.get("env") or old.get("env") or {},
-            "key": str(key).strip() if key is not None else made.get("key") or old.get("key") or ""}
+            "key": str(key).strip() if key is not None else made.get("key") or old.get("key") or "",
+            "shared": bool(raw.get("shared", old.get("shared"))),
+            **{k: step(raw[k], k) if k in raw else old.get(k) for k in ("before", "after")}}
 
 
 class Servers:
@@ -150,6 +178,16 @@ class Servers:
             json.dump({"servers": list(self.items.values())}, f, indent=1)
         os.replace(partial, self.path)
 
+    def start(self, id: str) -> dict:
+        """Add one of the starters (starters.py), or bring it back to how it comes."""
+        one = next((s for s in starters.STARTERS if s["id"] == id), None)
+        if one is None:
+            raise LookupError("there's no such starter")
+        self.items[id] = check_server({"where": joined(one["command"]), **{k: one[k] for k in ("name", "on", "shared", "before", "after") if k in one}}
+                                      ) | {"id": id}
+        self._save()
+        return self.items[id]
+
     def put(self, raw: dict) -> dict:
         server = check_server(raw, self.items.get(str(raw.get("id") or "")))
         self.items[server["id"]] = server
@@ -164,7 +202,8 @@ class Servers:
     def public(self) -> list[dict]:
         """The servers as the page sees them: whether there's a key and which settings, never what they are."""
         return [{"id": s["id"], "name": s["name"], "builtin": bool(s.get("builtin")), "on": s["on"], "has_key": bool(s["key"]),
-                 "settings": sorted(s["env"]), "tools": self.seen.get(s["id"]),
+                 "settings": sorted(s["env"]), "tools": self.seen.get(s["id"]), "shared": bool(s.get("shared")),
+                 **{k: (s.get(k) or {}).get("tool") for k in ("before", "after")},
                  "where": "Comes with the lab" if s.get("builtin") else s["url"] or joined(s["command"])}
                 for s in (PRACTICE, *self.items.values())]
 
@@ -291,9 +330,9 @@ class Link:
                 break
         self.tools = seen
 
-    async def call(self, name: str, arguments: dict) -> tuple[str, bool]:
+    async def call(self, name: str, arguments: dict, limit: float = CALL) -> tuple[str, bool]:
         """(what it said, whether it worked)"""
-        got = await self.ask("tools/call", {"name": name, "arguments": arguments})
+        got = await self.ask("tools/call", {"name": name, "arguments": arguments}, limit)
         if got.get("resultType") == "input_required":
             return "This tool stopped to ask a person something, and nobody is here to answer.", False
         return said(got) or "Done.", not got.get("isError")
@@ -307,12 +346,13 @@ class Command(Link):
         self.folder, self.process, self.waiting, self.heard, self.readers = folder, None, {}, deque(maxlen=30), []
 
     async def _run(self) -> None:
-        parts = [p.replace("{folder}", str(self.folder or "")) for p in self.server["command"]]
+        lab = str(files("gpulab").joinpath("data"))
+        parts = [p.replace("{folder}", str(self.folder or "")).replace("{lab}", lab) for p in self.server["command"]]
         self.heard.clear()
-        program = shutil.which(parts[0])  # on Windows, npx is npx.cmd
+        program = shutil.which(parts[0], path=paths())  # on Windows, npx is npx.cmd
         if program is None:
             raise McpError(f"There's no {parts[0]} on this computer, which {self.server['name']} is started with")
-        kept = {k: v for k, v in os.environ.items() if k.upper() in PASSED_ON or k.startswith("LC_")}
+        kept = {k: v for k, v in os.environ.items() if k.upper() in PASSED_ON or k.startswith("LC_")} | {"PATH": paths()}
         hidden = {"creationflags": 0x08000000} if os.name == "nt" else {}  # no console window
         try:
             self.process = await asyncio.create_subprocess_exec(
@@ -556,6 +596,7 @@ class Hands:
         self.tools: list[dict] = []
         self.links: dict[str, tuple[Link, str]] = {}
         self.acts: list[dict] = []
+        self.last: list = []
 
     def take(self, link: Link, on: list[str] | None) -> None:
         for tool in link.tools:
@@ -593,6 +634,35 @@ class Hands:
         return text
 
 
+    async def finish(self) -> str:
+        """Take the steps that come after a turn, like keeping what was made. (what went wrong, if anything did)"""
+        wrong = []
+        for link, step, folder in self.last:
+            try:
+                await _take(link, step, folder)
+            except McpError as err:
+                wrong.append(f"{link.server['name']} couldn't keep what was made: {err}")
+        return " ".join(wrong)
+
+
+async def _take(link: Link, step: dict, folder: Path | None) -> None:
+    """One step around a turn. {folder} in it becomes the side's folder, with / on every system so it can stand in code."""
+    def filled(value):
+        if isinstance(value, str):
+            return value.replace("{folder}", folder.as_posix() if folder else "")
+        if isinstance(value, dict):
+            return {k: filled(v) for k, v in value.items()}
+        return [filled(v) for v in value] if isinstance(value, list) else value
+    text, ok = await link.call(step["tool"], filled(step["arguments"]), STEP)
+    with contextlib.suppress(ValueError):
+        got = json.loads(text)  # some say it only in what they send back
+        if isinstance(got, dict) and got.get("status") == "error":
+            text, ok = str(got.get("message") or text), False
+    if not ok:
+        last = text.strip().splitlines()[-1] if text.strip() else "It didn't say why"
+        raise McpError(re.sub(r"^\w*(Error|Exception): ", "", last)[:400])
+
+
 @contextlib.asynccontextmanager
 async def hands(servers: list[dict], session: aiohttp.ClientSession, folder: Path | None):
     """The tools of every server given, each freshly started, all stopped again at the end."""
@@ -601,7 +671,15 @@ async def hands(servers: list[dict], session: aiohttp.ClientSession, folder: Pat
         for server in servers:
             if folder and not server["url"]:
                 folder.mkdir(parents=True, exist_ok=True)
-            made.take(await stack.enter_async_context(connect(server, session, folder if not server["url"] else None)), server["on"])
+            link = await stack.enter_async_context(connect(server, session, folder if not server["url"] else None))
+            made.take(link, server["on"])
+            if server.get("before"):
+                try:
+                    await _take(link, server["before"], folder)
+                except McpError as err:
+                    raise McpError(f"{server['name']} isn't ready: {err}") from None
+            if server.get("after"):
+                made.last.append((link, server["after"], folder))
         try:
             yield made
         finally:

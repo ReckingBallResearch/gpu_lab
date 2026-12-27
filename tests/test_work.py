@@ -59,7 +59,7 @@ def test_the_page_knows_every_kind_of_check():
 # ---------- ladders and the example voice ----------
 def test_every_built_in_prompt_has_an_answer_that_passes():
     ladders = sydeby.built_in()
-    assert len(ladders) == 7 and all(6 <= len(one["rungs"]) <= 10 for one in ladders)
+    assert len(ladders) == 8 and all(6 <= len(one["rungs"]) <= 10 for one in ladders)
     for r in (r for one in ladders for r in one["rungs"]):
         used = [c["name"] for step in SAMPLES[r["name"]].get("steps", []) for c in step]
         assert r["checks"] and all(passed(c, SAMPLES[r["name"]]["texts"][0], used) for c in r["checks"]), r["name"]
@@ -407,7 +407,7 @@ async def test_a_visit_to_the_new_parts(lab, session):  # noqa: F811
     said = await post("/api/custom/preview", {"task": "Hello", "role": "Be brief.", "voice": voice["id"]})
     assert said["messages"][0]["content"].endswith("Be brief.") and said["tools"][0] == "set_lights"
     ladders = await get("/api/ladders")
-    assert ladders["voices"][0]["voice"] == voice["id"] and len(ladders["built"]) == 7
+    assert ladders["voices"][0]["voice"] == voice["id"] and len(ladders["built"]) == 8
     mine = await post("/api/ladders", {"name": "Mine", "rungs": [{"task": "One"}]})
     await post("/api/ladders", {"id": mine["id"], "name": "Mine still", "rungs": [{"task": "One"}, {"task": "Two"}]})
     ladder = json.loads(await get_text(session, lab.url + f"/api/ladders/{mine['id']}/file"))

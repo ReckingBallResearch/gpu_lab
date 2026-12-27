@@ -310,7 +310,7 @@ class Runner:
         if not servers:
             yield None
             return
-        async with mcp.hands(servers, machine.session, self.folder(id) / f"{n + 1}-{('first', 'second')[i]}") as made:
+        async with mcp.hands(servers, machine.session, self.folder(id) / sydeby.place_of(n, i)) as made:
             yield made
 
     async def _match(self, id: int, match: dict, entries: list[dict], voice: dict | None, servers: list[dict]) -> None:
@@ -325,15 +325,24 @@ class Runner:
             if machines[0] is machines[1]:
                 on = await self._loaded(machines[0])
                 there = [e["model"] in on for e in entries]
-                match["mode"] = "together" if all(there) else "turns"
+                both = all(there)
                 order.sort(key=lambda i: not there[i])  # the one that's loaded now goes first
             else:
-                match["mode"] = "together"
+                both = True
+            shared = match["shared"] = any(s.get("shared") for s in servers)
+            match["mode"] = "together" if both and not shared else "turns"
             job["mode"] = match["mode"]
             for i, (m, e) in enumerate(zip(machines, entries)):
-                await self._describe(match["sides"][i], m, e["model"], match["mode"] == "together" and machines[0] is machines[1])
-            if match["mode"] == "together":
+                await self._describe(match["sides"][i], m, e["model"], both and machines[0] is machines[1])
+            async def turn(n: int, i: int) -> None:
+                job["rung"] = n + 1
+                self._say(f"{'' if job['blind'] else entries[i]['model'] + ', '}prompt {n + 1} of {len(match['rungs'])}")
+                async with self._hands(id, n, i, machines[i], servers) as tools:
+                    await self._answer(match, n, i, machines[i], entries[i], voice, tools)
+                self.store.save_match(id, self._with_votes(id, match))
+            if both:
                 await asyncio.gather(*(self._warm(m, e) for m, e in zip(machines, entries)))
+            if match["mode"] == "together":
                 for n in range(len(match["rungs"])):
                     job["rung"] = n + 1
                     self._say(f"Prompt {n + 1} of {len(match['rungs'])}")
@@ -341,17 +350,16 @@ class Runner:
                         await asyncio.gather(*(self._answer(match, n, i, machines[i], entries[i], voice, tools)
                                                for i, tools in enumerate((first, second))))
                     self.store.save_match(id, self._with_votes(id, match))
+            elif both:  # one program between them: one after the other, and not the same one first each time
+                for n in range(len(match["rungs"])):
+                    for i in (0, 1) if n % 2 == 0 else (1, 0):
+                        await turn(n, i)
             else:
                 for i in order:
                     await self._have(machines[i], entries[i]["model"])
                     await self._warm(machines[i], entries[i])
                     for n in range(len(match["rungs"])):
-                        job["rung"] = n + 1
-                        whose = "" if job["blind"] else f"{entries[i]['model']}, "
-                        self._say(f"{whose}prompt {n + 1} of {len(match['rungs'])}")
-                        async with self._hands(id, n, i, machines[i], servers) as tools:
-                            await self._answer(match, n, i, machines[i], entries[i], voice, tools)
-                        self.store.save_match(id, self._with_votes(id, match))
+                        await turn(n, i)
             status = "done"
         except (EngineError, MachineError, mcp.McpError) as err:
             status, match["problem"] = "failed", str(err)
@@ -439,7 +447,13 @@ class Runner:
             answer = kept(reply, used, rung["checks"]) | {"beat": beat.points}
             if hands:
                 answer |= {"acts": hands.acts, "tools_s": round(sum(a["seconds"] for a in hands.acts), 1)}
-                folder = self.folder(match["id"]) / f"{n + 1}-{('first', 'second')[i]}"
+                if hands.last:
+                    doing[0] = ""
+                    self._say("Keeping what was made")
+                    answer["unkept"] = await hands.finish()
+                folder = self.folder(match["id"]) / sydeby.place_of(n, i)
+                if sydeby.picture(folder):
+                    answer["picture"] = True
                 if folder.is_dir() and any(folder.iterdir()):
                     answer["folder"] = str(folder)
                 if reply.calls_left:

@@ -13,7 +13,7 @@ figures won't tell you where that balance falls on *your* card, with *your* cont
   question by question, and says when a difference is too small to call.
 - **Custom** builds a prompt of your own step by step and puts it to several models at once.
 - **SydeBy** sends two models up the same ladder of prompts side by side, at the same moment when you have a card for each.
-  They write, reason, build web pages you can run, pass coding tests, and work with real tools over
+  They write, reason, build web pages you can run, pass coding tests, build in Blender, and work with real tools over
   [MCP](https://modelcontextprotocol.io). You judge the answers, blind if you like, and play them back at true speed.
 
 It's an app with a window of its own. It runs on your computer, sends nothing anywhere, and works with
@@ -119,8 +119,8 @@ The answers come back beside each other. Keep the prompt to use again, or put it
 
 ## SydeBy
 
-Pick two models and a ladder: one of the lab's seven (reasoning, writing, everyday work, code, building a page, JavaScript
-with tests, using tools), or your own of up to 12 prompts. Six to ten, easiest first, show where two models part.
+Pick two models and a ladder: one of the lab's eight (reasoning, writing, everyday work, code, building a page, JavaScript
+with tests, using tools, building in Blender), or your own of up to 12 prompts. Six to ten, easiest first, show where two models part.
 
 - **Names covered.** The sides are shuffled on every prompt, and names and speeds stay hidden until you ask for them. After
   that the votes are closed.
@@ -149,6 +149,8 @@ and what came back.
 
 - **The practice shop** comes with the lab: a made-up bike shop with products, orders and customers. Its ladder has eight
   jobs with one right answer each. It can't touch anything real.
+- **Ready to add** has three made by others and tried with this lab, each at one exact version: **Files**, **Browser** and
+  **Blender**. Adding one fetches it from its makers, so it needs what it names there, like Node.js.
 - **Connect an MCP server** takes the command that starts it, its address, or the settings another app uses (the
   `mcpServers` part). At first only the tools the server says just read are on. Switch on others yourself.
 - **Each side gets its own.** Every prompt starts the server afresh for each model. Write `{folder}` in a command where it
@@ -157,6 +159,32 @@ and what came back.
 ```bash
 npx -y @modelcontextprotocol/server-filesystem {folder}
 ```
+
+#### Blender, and other programs that are open
+
+Install [Blender Lab's MCP add-on](https://www.blender.org/lab/mcp-server/), turn on **Allow Online Access** in Blender's
+preferences (the add-on won't listen without it, even to this computer), add **Blender** under Tools, and pick the **In Blender**
+ladder. Both models work in the one Blender you have open, so they take turns, whatever cards they're on. Before each turn the lab
+opens an empty scene. After it, it saves the scene and takes its picture from the same side for both, and the pictures are what you
+judge. It won't clear a scene of yours: save your work and choose File, New first.
+
+A model does this by writing Python that Blender runs as you, and
+[Blender itself warns](https://www.blender.org/lab/mcp-server/) that nothing guards it. Use a computer without anything on it you
+couldn't lose.
+
+Any server that drives an open program needs the same care. Under **It works in a program that's open**, tick that both sides
+share it, and give the tool of its own that starts afresh, and one that saves the result. If a `picture.png` is left in `{folder}`,
+the match shows it.
+
+#### The browser
+
+Each side gets a clean Chrome of its own, which forgets everything afterwards. It can't open this computer's own pages, GPU Lab
+included, or your home network's usual addresses. That's a guard against wandering, not a wall: a device with an ordinary name can
+still be reached, and Playwright says of itself that it
+[isn't a security boundary](https://github.com/microsoft/playwright-mcp#security). What a web page says can also steer a model, so
+don't switch on other tools beside it that could do harm.
+
+#### Before you connect one
 
 A command runs on your computer with your access, so connect only servers you trust, and think before you switch on a tool that
 changes things: a model decides when to use it. Servers that need you to sign in on a web page aren't supported yet; a key is.
@@ -208,7 +236,7 @@ gpulab inspect florian862-art/Qwen4-35B-A3B-STQ-Basalt --card 12
   readable only by you) and `sydeby` (files a match's models made).
 - The app goes to the internet only when you ask it to: to look inside a Hugging Face repository, to fetch a benchmark's
   questions (it sends the repository's name and nothing else), or to use an MCP server you connected by its address. What an
-  MCP server does by itself is up to that server.
+  MCP server does by itself is up to that server: the browser goes wherever a model takes it.
 - A saved run holds the results, the model and the cards' names. It leaves out your machines' names, your notes, your own
   prompts and voices, and what the models wrote, so it can be shared. Someone else can open it with **Bring in someone's run**.
 - A match saved as a page does have its prompts and answers: that's what it's for. It names the tools each model called, but

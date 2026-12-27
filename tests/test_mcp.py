@@ -6,20 +6,21 @@ import os
 import re
 import stat
 import sys
+from importlib.resources import files
 
 import pytest
 from aiohttp import web
 from test_lab import finish, lab, store  # noqa: F401
 from test_work import SAMPLES, pair, sides  # noqa: F401
 
-from gpulab import mcp, practice, sydeby, voices
+from gpulab import mcp, practice, starters, sydeby, voices
 from gpulab.checks import passed
 from gpulab.config import ConfigError
 from gpulab.engine import Reply
 from gpulab.runner import Runner
 
 OLD = """
-import json, sys, pathlib
+import json, os, sys, pathlib
 HOW, ready = sys.argv[1], False
 print("Welcome to the old server")
 for line in sys.stdin:
@@ -35,6 +36,13 @@ for line in sys.stdin:
         tool = lambda n, **a: {"name": n, "description": n, "inputSchema": {"type": "object"}, "annotations": a}
         say(result={"tools": [tool("write.note", readOnlyHint=False)]} if page else {"tools": [tool("look", readOnlyHint=True)], "nextCursor": "2"})
     elif m["method"] == "tools/call":
+        given = m["params"]["arguments"]
+        if "LOG" in os.environ:
+            with open(os.environ["LOG"], "a") as f: print(pathlib.Path.cwd().name, m["params"]["name"], *given.values(), file=f)
+        if m["params"]["name"] == "snap": pathlib.Path(given["to"]).write_bytes(b"\\x89PNG\\r\\n\\x1a\\n" + given["to"][-20:].encode())
+        if m["params"]["name"] == "sulk":
+            say(result={"content": [{"type": "text", "text": json.dumps({"status": "error", "message": "Traceback:\\nRuntimeError: Save your work first"})}]})
+            continue
         if m["params"]["name"] == "write.note": pathlib.Path("note.txt").write_text(m["params"]["arguments"].get("text", ""))
         if m["params"]["name"] == "die": sys.exit("Out of luck")
         say(result={"content": [{"type": "text", "text": f"did {m['params']['name']}"}, {"type": "image", "data": ""}]})
@@ -337,6 +345,95 @@ async def test_a_slow_vote_doesn_t_undo_what_came_meanwhile(session, lab):  # no
 def test_a_command_reads_back_as_it_was_typed():
     for parts in (["npx", "-y", "a b"], ["x", ""], ["x", 'say "hi"'], ["x", "it's"], ["x", r"C:\Users\me"], ["x", r"C:\My files\{folder}"]):
         assert mcp.split(mcp.joined(parts)) == parts
+
+
+# ---------- one program between two models, and the ones to add with a click ----------
+def program(old, tmp_path, before="write.note", after="snap"):
+    return old("refuses") | {"id": "app", "name": "App", "on": ["look"], "shared": True, "env": {"LOG": str(tmp_path / "log")},
+                             "before": {"tool": before, "arguments": {"text": "clean"}}, "after": {"tool": after, "arguments": {"to": "{folder}/picture.png"}}}
+
+
+async def test_two_models_take_turns_in_one_program(pair, store, old, tmp_path):  # noqa: F811
+    servers, together = mcp.Servers(tmp_path), []
+    servers.items["app"] = program(old, tmp_path)
+    runner = Runner(store, lambda id: pair, lambda: together.append(sum(pair.sim.running.values())), servers=servers)
+    job = runner.start_match(sides("qwen4-nvfp4", "glimmer-3.50"), {"rungs": [{"task": "One"}, {"task": "Two"}]}, {"room": 30, "blind": True, "servers": ["app"]})
+    assert await finish(runner) and job["state"] == "done", job
+    match, folder = store.match(job["match"]), runner.folder(job["match"])
+    done = [line.split()[:2] for line in (tmp_path / "log").read_text().splitlines()]
+    assert done == [[side, tool] for side in ("1-first", "1-second", "2-second", "2-first") for tool in ("write.note", "snap")] and max(together[-8:]) <= 1
+    seen = sydeby.view(match)
+    assert match["mode"] == "turns" and seen["shared"] and all(set(a) <= {"text", "passed", "cut", "problem", "picture"} and a["picture"] for r in seen["rungs"] for a in r["answers"])
+    match["rungs"][0]["flip"], match["revealed"] = True, True
+    assert b"1-second" in sydeby.picture_at(match, 0, 0, folder) and b"1-first" in sydeby.picture_at(match, 0, 1, folder)
+    page = sydeby.page(match, folder)
+    assert page.count('"picture": "data:image/png;base64,') == 4 and str(tmp_path) not in page and "same program" in page
+    assert '"picture"' not in sydeby.page(match).split("replay(document")[1]
+
+
+async def test_a_program_that_isn_t_ready_or_keeps_nothing_says_so(pair, store, old, tmp_path):  # noqa: F811
+    servers = mcp.Servers(tmp_path)
+    runner, ladder = Runner(store, lambda id: pair, servers=servers), {"rungs": [{"task": "One"}]}
+    servers.items["app"] = program(old, tmp_path, before="sulk")
+    job = runner.start_match(sides("qwen4-nvfp4", "glimmer-3.50"), ladder, {"room": 30, "servers": ["app"]})
+    await finish(runner)
+    assert job["state"] == "failed" and store.match(job["match"])["problem"] == "App isn't ready: Save your work first"
+    servers.items["app"] = program(old, tmp_path, after="sulk")
+    job = runner.start_match(sides("qwen4-nvfp4", "glimmer-3.50"), ladder, {"room": 30, "servers": ["app"]})
+    await finish(runner)
+    answers = store.match(job["match"])["rungs"][0]["answers"]
+    assert job["state"] == "done" and all("Save your work first" in a["unkept"] and "picture" not in a and a["text"] for a in answers)
+
+
+def test_a_picture_is_a_picture(tmp_path):
+    assert sydeby.picture(tmp_path) is None
+    (tmp_path / "picture.png").write_text("<svg onload=alert(1)>")
+    assert sydeby.picture(tmp_path) is None
+
+
+def test_the_starters_hold_together():
+    for s in starters.STARTERS:
+        one = mcp.check_server({"where": mcp.joined(s["command"]), **{k: s[k] for k in ("on", "shared", "before", "after") if k in s}})
+        assert one["command"] == s["command"] and one["on"] and s["about"] and s["needs"] and not s["about"].endswith("."), s["id"]
+        assert re.search(r"@\d+\.\d+\.\d+|@[0-9a-f]{40}", " ".join(s["command"])), "say exactly which version"
+    for code in (starters.BLENDER_BEFORE, starters.BLENDER_AFTER, *(c["arguments"]["code"] for s in SAMPLES.values() for k in ("steps", "others") for step in s.get(k, [])
+                                                                    for c in step if c["name"] == "execute_blender_code")):
+        compile(code, "blender", "exec")
+    rules = json.loads(files("gpulab").joinpath("data/browser.json").read_text("utf-8"))["browser"]["launchOptions"]["args"][0]
+    assert all(f"MAP {name} ~NOTFOUND" in rules for name in ("localhost", "127.*", "192.168.*", "10.*", "172.16.*", "172.31.*", "[::*", "*.local"))
+
+
+async def test_adding_a_starter(lab, session, old, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(starters, "STARTERS", [{"id": "old", "name": "Old", "about": "An old one", "needs": "Nothing", "from": "here", "shared": True,
+                                                "command": old("refuses")["command"], "on": ["write.note"], "before": {"tool": "look", "arguments": {}}}])
+
+    async def send(body):
+        async with session.post(lab.url + "/api/mcp", json=body) as r:
+            return r.status, await r.json()
+    async with session.get(lab.url + "/api/mcp") as r:
+        assert (await r.json())["starters"] == [{"id": "old", "name": "Old", "about": "An old one", "needs": "Nothing", "from": "here"}]
+    status, got = await send({"starter": "old"})
+    mine = got["servers"][1]
+    assert status == 200 and not got["problem"] and (mine["id"], mine["on"], mine["shared"], mine["before"], mine["after"]) == ("old", ["write.note"], True, "look", None)
+    got = (await send({"id": "old", "on": ["look"], "after": 'write.note {"text": "kept"}'}))[1]["servers"][1]
+    assert (got["on"], got["shared"], got["before"], got["after"]) == (["look"], True, "look", "write.note")
+    assert (await send({"id": "old", "before": "look {nope"}))[0] == 400 and (await send({"starter": "nothing"}))[0] == 404
+    lab.token = "a-long-enough-token"
+    session.headers["Authorization"] = f"Bearer {lab.token}"
+    assert (await send({"starter": "old"}))[0] == 400
+
+
+def test_a_ladder_says_which_starter_it_s_about():
+    assert sydeby.ladder({"rungs": [{"task": "x"}], "starter": "blender"})["starter"] == "blender"
+    assert "starter" not in sydeby.ladder({"rungs": [{"task": "x"}], "starter": "something else"})
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows tells every app the same places")
+def test_an_app_opened_from_its_icon_still_finds_npx(monkeypatch, tmp_path):
+    (tmp_path / ".local/bin").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    assert mcp.paths().startswith("/usr/bin:/bin") and str(tmp_path / ".local/bin") in mcp.paths().split(":")
 
 
 def test_only_plain_settings_reach_a_command():

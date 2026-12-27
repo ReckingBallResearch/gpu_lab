@@ -28,6 +28,7 @@ from pathlib import Path
 from . import __version__
 
 NAME = "GPU Lab"
+MAC_ID = "com.reckingballresearch.gpulab"
 
 
 def available() -> bool:
@@ -51,12 +52,26 @@ def already_open(port: int) -> bool:
         return False
 
 
+def roomy(width: int, height: int) -> bool:
+    """Whether a window this size, its edges and the taskbar all fit on the main screen."""
+    import webview
+    try:
+        import ctypes
+        scale = ctypes.windll.user32.GetDpiForSystem() / 96 if os.name == "nt" else 1  # Windows gives a screen in real pixels
+        screen = webview.screens[0]
+        return width * scale <= screen.width and (height + 80) * scale <= screen.height
+    except Exception:  # noqa: BLE001  # each system fails in its own way, and the size is only a nicety
+        return True
+
+
 def show(url: str) -> None:
     """Open the window and stay until it's closed. On the main thread, as every system asks."""
     import webview
     webview.settings["ALLOW_DOWNLOADS"] = True  # saving results asks where, as any app does
-    webview.create_window(NAME, url, width=1440, height=940, min_size=(420, 560), background_color="#150F10", text_select=True)
-    webview.start()
+    webview.create_window(NAME, url, width=1440, height=940, min_size=(420, 560), background_color="#150F10", text_select=True,
+                          maximized=not roomy(1440, 940))
+    # Windows would show Python's icon: it takes the program's own, and that's Python
+    webview.start(**({"icon": str(files("gpulab").joinpath("data/icon.ico"))} if os.name == "nt" else {}))
 
 
 def run(server: Callable[[Callable[[str], None], asyncio.Event], Awaitable[None]]) -> int:
@@ -106,16 +121,12 @@ def _icns(png: bytes) -> bytes:
     return b"icns" + struct.pack(">I", len(body) + 8) + body
 
 
-def _ico(png: bytes) -> bytes:  # one picture, 0 x 0 meaning 256 or more
-    return struct.pack("<HHHBBBBHHII", 0, 1, 1, 0, 0, 0, 0, 1, 32, len(png), 22) + png
-
-
 def mac_app(folder: Path, program: str) -> Path:
     app = folder / f"{NAME}.app"
     for part in ("MacOS", "Resources"):
         (app / "Contents" / part).mkdir(parents=True, exist_ok=True)
     (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps({
-        "CFBundleName": NAME, "CFBundleDisplayName": NAME, "CFBundleIdentifier": "com.reckingballresearch.gpulab",
+        "CFBundleName": NAME, "CFBundleDisplayName": NAME, "CFBundleIdentifier": MAC_ID,
         "CFBundleVersion": __version__, "CFBundleShortVersionString": __version__, "CFBundlePackageType": "APPL",
         "CFBundleExecutable": "gpulab", "CFBundleIconFile": "icon", "NSHighResolutionCapable": True,
         # The app starts from a script, which names no chip, and macOS runs those as Intel programs through Rosetta unless
@@ -149,7 +160,7 @@ def linux_entry(folder: Path, program: str) -> Path:
 def windows_shortcuts(folder: Path, program: str) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     picture = folder / "gpulab.ico"
-    picture.write_bytes(_ico(icon()))
+    picture.write_bytes(files("gpulab").joinpath("data/icon.ico").read_bytes())
     script = ("$shell = New-Object -ComObject WScript.Shell; foreach ($place in 'Programs', 'Desktop') {"
               " $link = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath($place)) 'GPU Lab.lnk'));"
               " $link.TargetPath = $env:GPULAB_PROGRAM; $link.IconLocation = $env:GPULAB_ICON; $link.Save() }")

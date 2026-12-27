@@ -23,7 +23,29 @@ Made by Recking Ball Research. This is an early version: see [what it can't do y
 
 ## Install
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/).
+| Your computer | Download |
+| --- | --- |
+| Windows 10 or 11 | [GPU-Lab-Windows.exe](https://github.com/ReckingBallResearch/gpu_lab/releases/latest/download/GPU-Lab-Windows.exe) |
+| Mac with an Apple chip (M1 or later) | [GPU-Lab-Mac-Apple-silicon.dmg](https://github.com/ReckingBallResearch/gpu_lab/releases/latest/download/GPU-Lab-Mac-Apple-silicon.dmg) |
+| Mac with an Intel chip | [GPU-Lab-Mac-Intel.dmg](https://github.com/ReckingBallResearch/gpu_lab/releases/latest/download/GPU-Lab-Mac-Intel.dmg) |
+
+Nothing else is needed first. The installers aren't signed with a paid certificate yet, so your computer stops them once:
+
+- **Windows** may say "Windows protected your PC". Choose **More info**, then **Run anyway**. It installs for you alone, so it
+  doesn't ask for an administrator.
+- **On a Mac**, open the file and drag GPU Lab onto Applications. Open it, and your Mac refuses. Then go to **System Settings**,
+  **Privacy & Security**, scroll down, and choose **Open Anyway**
+  ([Apple's instructions](https://support.apple.com/en-us/102445)).
+
+To see what it does before adding a machine, choose **Look around with pretend machines**. Its numbers are invented.
+
+To update, close GPU Lab and install the new one over it. Your machines, prompts and runs are kept apart from the app, in
+`.gpulab` in your own folder, so updating or removing it leaves them alone. Every version is on the
+[Releases page](https://github.com/ReckingBallResearch/gpu_lab/releases).
+
+### With uv, or on Linux
+
+This way also gives you the `gpulab` command. You need [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
 On a Mac or Windows:
 

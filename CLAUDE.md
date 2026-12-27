@@ -27,10 +27,13 @@ different card sizes (STQ `.basalt` files). Python 3.11+, aiohttp, SQLite, plain
   an exported run or a log never has a voice's instructions, a machine's name, or what an MCP tool was sent or said in it.
 - A new built-in prompt needs an answer that passes its checks in `data/samples.json`, worked out and not guessed.
 - An exam question's wording or seed can't change without making old runs incomparable: change the seed when you do.
+- `installers/` makes the Windows setup program and the Mac disk images, whole, with a Python inside. GitHub makes them on each
+  system and tries them there (`try_windows.ps1`, `try_mac.sh`: only for a computer that's thrown away afterwards). Merging a new
+  version number into main puts it on the Releases page. After changing a dependency, make `installers/requirements.txt` again.
 - Say when a number is estimated, simulated or someone else's. Never call a difference that could be luck.
 - The page (`web/`) must work in the system's web view: no `alert`, `confirm`, `prompt`, `eval` or new tabs of its own, and
   nothing loaded from the internet. Look: four layers of rock, one open, every bar always on screen: a new feature goes
   inside Machines, Standardize, Custom or SydeBy, and long lists fold (`parts.drop`). Maroon is what's active or picked out,
   greys the rest, yellow a warning with a word, bright red only what's running. Edges are cut, never rounded. Plain words,
   sentence case.
-- Check with `pytest`, `ruff check gpulab tests`, and by looking: `gpulab demo`.
+- Check with `pytest`, `ruff check gpulab tests installers`, and by looking: `gpulab demo`.

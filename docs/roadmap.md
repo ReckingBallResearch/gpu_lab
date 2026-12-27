@@ -19,4 +19,5 @@
   estimate from the size, and says so.
 - **Compare with everyone.** Runs are shared as files. A public board of measured runs by card would need a home, and a
   way to tell a real run from an invented one.
-- **Install without uv.** Signed installers for the Mac and Windows need a developer certificate for each.
+- **Open without a warning.** The installers aren't signed: that takes a paid certificate from Apple, and one for Windows.
+- **Update itself.** It never looks for a new version; you install it over the old one.

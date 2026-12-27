@@ -35,7 +35,7 @@ if __name__ == "__main__":
     if not window.available():
         sys.exit("No window is available here")
     start = webview.start
-    webview.start = lambda: start(look)
+    webview.start = lambda **given: start(look, **given)
     code = cli.main(["demo"])
     left = [t.name for t in threading.enumerate() if t.name == "lab"]
     print(f"web view: {webview.renderer}, seen: {seen}, exit: {code}, still running: {left}", flush=True)

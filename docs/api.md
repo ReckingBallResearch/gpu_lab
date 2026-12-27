@@ -11,7 +11,8 @@ running. Send and receive JSON. An error is `{"error": "what went wrong, in word
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/state` | `machines` (each with `now`: its models, cards and whether it answers), `job`, `busy`, `fetching` (benchmarks on their way: how many of how many), and the `tests` there are |
+| `GET /api/state` | `machines` (each with `now`: its models, cards and whether it answers), `job`, `busy`, `fetching` (benchmarks on their way: how many of how many), the `tests` there are, and `demo`: whether one can be opened from here (`offer`), and in one, the address of the lab to go `back` to |
+| `POST /api/demo` | Opens the demo, a lab of its own beside this one with pretend machines and invented numbers, and gives its `url`. Not with a token, or on a lab open to the network |
 | `GET /api/events` | The same, as server-sent events, whenever it changes |
 
 ## Machines

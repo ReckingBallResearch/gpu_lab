@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "claude/peaceful-knuth-1k9wed"]
+    branches: [main]
   pull_request:
 
 permissions:

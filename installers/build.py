@@ -69,7 +69,11 @@ def compiled(python: Path, library: Path) -> None:
     """Every module made ready now: a file written later would break a Mac app's seal, or outlive the uninstaller."""
     for old in list(library.rglob("__pycache__")):
         shutil.rmtree(old)
-    run(python, "-I", "-m", "compileall", "-q", "-j", "0", "--invalidation-mode", "unchecked-hash", library)
+    # -f too: what this Python needs to start, it has just written its own way, by date, and a copied file's date can change
+    run(python, "-I", "-B", "-m", "compileall", "-q", "-f", "-j", "0", "--invalidation-mode", "unchecked-hash", library)
+    dated = [p for p in library.rglob("*.pyc") if int.from_bytes(p.read_bytes()[4:8], "little") != 1]
+    if dated:
+        raise SystemExit(f"{len(dated)} modules would be written again when they're used, such as {dated[0]}")
 
 
 # ---------- Windows ----------

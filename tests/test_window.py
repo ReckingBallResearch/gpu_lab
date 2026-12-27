@@ -10,6 +10,7 @@ import sys
 import threading
 import types
 import urllib.request
+from importlib.resources import files
 
 import pytest
 
@@ -34,10 +35,11 @@ def test_the_linux_entry_quotes_its_program(tmp_path):
     assert (tmp_path / "applications/gpulab.png").exists()
 
 
-def test_the_windows_icon_points_at_its_picture():
-    ico = window._ico(window.icon())
-    size, at = struct.unpack("<II", ico[14:22])
-    assert ico[:4] == b"\0\0\1\0" and ico[at:at + 8] == b"\x89PNG\r\n\x1a\n" and at + size == len(ico)
+def test_the_windows_icon_has_every_size_windows_asks_for():
+    ico = files("gpulab").joinpath("data/icon.ico").read_bytes()
+    kind, count = struct.unpack("<HH", ico[2:6])
+    entries = [struct.unpack("<BBBBHHII", ico[6 + 16 * n:22 + 16 * n]) for n in range(count)]
+    assert kind == 1 and {e[0] or 256 for e in entries} >= {16, 32, 48, 256} and max(e[6] + e[7] for e in entries) == len(ico)
 
 
 def test_nothing_is_open_where_nothing_answers():

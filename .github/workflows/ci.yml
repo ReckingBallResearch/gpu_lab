@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:  # a newer push to a branch stops the one before it, but nothing stops main's, which makes the release
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   test:
     strategy:

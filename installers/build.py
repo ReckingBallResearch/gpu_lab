@@ -116,7 +116,7 @@ def for_windows(work: Path, out: Path) -> Path:
     trim(tree, library)
     compiled(tree / "python.exe", library)
     iscc = shutil.which("iscc") or programs / "Inno Setup 6/ISCC.exe"
-    run(iscc, "/Qp", f"/DVersion={__version__}", f"/DTree={tree}", f"/DIcon={icon}", f"/O{out}", HERE / "windows.iss")
+    run(iscc, "/Qp", f"/DVersion={__version__}", f"/DTree={tree}", f"/DIcon={icon}", f"/DPicture={icon.with_suffix('.png')}", f"/O{out}", HERE / "windows.iss")
     return out / "GPU-Lab-Windows.exe"
 
 

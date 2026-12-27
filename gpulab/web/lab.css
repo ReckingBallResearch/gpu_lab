@@ -23,6 +23,7 @@ a { color: inherit; font-weight: 700; } .soft { color: var(--soft); } .num { fon
 body:not(.alone) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
 #top { flex: none; display: flex; align-items: center; gap: 12px; padding: 9px 40px 8px; color: #FFFFFF; }
 #top img { width: 28px; height: 28px; } #top h1 { font-size: 23px; } #top span { margin-left: auto; font-size: 15px; font-weight: 700; color: var(--stone-4); }
+#top .key { min-height: 28px; margin-left: 14px; padding: 0 16px; font-size: 14px; color: var(--ink); } #top .key:focus-visible { box-shadow: inset 0 0 0 3px var(--maroon); }
 #lab { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
 .layer { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; background: var(--shade); color: var(--ink); clip-path: polygon(0 var(--l), 100% var(--r), 100% 100%, 0 100%); transition: flex-grow 0.35s cubic-bezier(.2,.9,.2,1); }
 .layer.open { flex-grow: 1; background: var(--stone-1); }

@@ -52,11 +52,24 @@ def already_open(port: int) -> bool:
         return False
 
 
+def roomy(width: int, height: int) -> bool:
+    """Whether a window this size, its edges and the taskbar all fit on the main screen."""
+    import webview
+    try:
+        import ctypes
+        scale = ctypes.windll.user32.GetDpiForSystem() / 96 if os.name == "nt" else 1  # Windows gives a screen in real pixels
+        screen = webview.screens[0]
+        return width * scale <= screen.width and (height + 80) * scale <= screen.height
+    except Exception:  # noqa: BLE001  # each system fails in its own way, and the size is only a nicety
+        return True
+
+
 def show(url: str) -> None:
     """Open the window and stay until it's closed. On the main thread, as every system asks."""
     import webview
     webview.settings["ALLOW_DOWNLOADS"] = True  # saving results asks where, as any app does
-    webview.create_window(NAME, url, width=1440, height=940, min_size=(420, 560), background_color="#150F10", text_select=True)
+    webview.create_window(NAME, url, width=1440, height=940, min_size=(420, 560), background_color="#150F10", text_select=True,
+                          maximized=not roomy(1440, 940))
     # Windows would show Python's icon: it takes the program's own, and that's Python
     webview.start(**({"icon": str(files("gpulab").joinpath("data/icon.ico"))} if os.name == "nt" else {}))
 

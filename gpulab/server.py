@@ -14,6 +14,7 @@ import math
 import re
 import shutil
 import urllib.parse
+from collections.abc import Awaitable, Callable
 from importlib.resources import files
 from pathlib import Path
 
@@ -47,6 +48,8 @@ class Lab:
         self.hosts = {"127.0.0.1", "localhost", "::1", *hosts}
         self.session: aiohttp.ClientSession | None = None
         self.machines: dict[str, Machine] = {}
+        self.demo: Callable[[], Awaitable[str]] | None = None  # opens the demo beside this lab, and gives its address
+        self.back = ""  # in that demo: the lab to go back to
         self.benchmarks = Benchmarks(folder / "benchmarks")
         self.servers = mcp.Servers(folder)
         self.runner = Runner(self.store, self.machine, self.tell, self.benchmarks, self.servers)
@@ -92,6 +95,7 @@ class Lab:
     def state(self) -> dict:
         return {"version": __version__, "machines": [{**public(m.config), "now": m.state} for m in self.machines.values()],
                 "job": self.runner.job, "busy": self.runner.busy, "fetching": self.benchmarks.fetching,
+                "demo": {"offer": bool(self.demo), "back": self.back},
                 "tests": [{"id": k, "name": m.NAME, "what": m.WHAT} for k, m in registry().items()]}
 
     def packs(self, card: float, context: int, kv: str) -> dict:
@@ -227,6 +231,12 @@ def build(lab: Lab) -> web.Application:
     @routes.get("/api/state")
     async def state(request: web.Request) -> web.Response:
         return web.json_response(lab.state())
+
+    @routes.post("/api/demo")
+    async def demo(request: web.Request) -> web.Response:
+        if not lab.demo:
+            raise ValueError("There's no demo to open from here")
+        return web.json_response({"url": await lab.demo()})
 
     @routes.get("/api/events")
     async def events(request: web.Request) -> web.StreamResponse:

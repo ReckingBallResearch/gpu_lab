@@ -36,9 +36,23 @@ def loopback(host: str) -> bool:
 
 
 async def serve(folder: Path, host: str, port: int, token: str, hosts: tuple[str, ...], demo: bool,
-                opened: Callable[[str], None], closing: asyncio.Event | None = None) -> None:
+                opened: Callable[[str], None], closing: asyncio.Event | None = None, back: str = "") -> None:
     """Run the lab until `closing` (or for good), telling `opened` its address."""
     sims, lab = [], Lab(folder, token, (host, *hosts))
+    here, beside = "", {}
+    lab.back = back
+
+    async def pretend_lab() -> str:
+        """The demo, as a lab of its own beside this one: an app opened from its icon has no command to ask for it with."""
+        if not beside or beside["task"].done():
+            (folder / "demo").mkdir(exist_ok=True)
+            address, end = asyncio.get_running_loop().create_future(), asyncio.Event()
+            task = asyncio.create_task(serve(folder / "demo", host, 0, "", (), True, address.set_result, end, here))
+            beside.update(task=task, address=address, end=end)
+            await asyncio.wait({task, address}, return_when=asyncio.FIRST_COMPLETED)
+            if task.done():
+                task.result()
+        return await beside["address"]
     if demo:
         from .sim import DEMOS, Sim
         from .sim import serve as pretend
@@ -58,9 +72,15 @@ async def serve(folder: Path, host: str, port: int, token: str, hosts: tuple[str
             await site.start()
         except OSError:
             raise OSError(f"port {port} is taken. Pick another with --port") from None
-        opened(f"http://{'127.0.0.1' if loopback(host) else host}:{site._server.sockets[0].getsockname()[1]}/")
+        here = f"http://{'127.0.0.1' if loopback(host) else host}:{site._server.sockets[0].getsockname()[1]}/"
+        if not demo and not token and loopback(host):
+            lab.demo = pretend_lab
+        opened(here)
         await (closing or asyncio.Event()).wait()
     finally:
+        if beside:
+            beside["end"].set()
+            await asyncio.gather(beside["task"], return_exceptions=True)
         await runner.cleanup()
         for sim in sims:
             await sim.cleanup()

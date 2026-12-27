@@ -12,6 +12,7 @@ import types
 import urllib.request
 from importlib.resources import files
 
+import aiohttp
 import pytest
 
 from gpulab import cli, window
@@ -40,6 +41,36 @@ def test_the_windows_icon_has_every_size_windows_asks_for():
     kind, count = struct.unpack("<HH", ico[2:6])
     entries = [struct.unpack("<BBBBHHII", ico[6 + 16 * n:22 + 16 * n]) for n in range(count)]
     assert kind == 1 and {e[0] or 256 for e in entries} >= {16, 32, 48, 256} and max(e[6] + e[7] for e in entries) == len(ico)
+
+
+async def test_the_demo_opens_beside_the_lab_and_ends_with_it(tmp_path):
+    address, closing = asyncio.get_running_loop().create_future(), asyncio.Event()
+    lab = asyncio.create_task(cli.serve(tmp_path, "127.0.0.1", 0, "", (), False, address.set_result, closing))
+    here = await address
+    async with aiohttp.ClientSession() as http:
+        async def ask(where, path, body=None):
+            async with http.request("GET" if body is None else "POST", f"{where}{path}", json=body) as r:
+                return await r.json()
+        assert (await ask(here, "api/state"))["demo"] == {"offer": True, "back": ""}
+        there = (await ask(here, "api/demo", {}))["url"]
+        assert there != here and (await ask(here, "api/demo", {}))["url"] == there  # asked twice, it's the same one
+        pretend = await ask(there, "api/state")
+        assert pretend["demo"] == {"offer": False, "back": here} and all(m["simulated"] for m in pretend["machines"])
+        assert not (await ask(here, "api/state"))["machines"] and "error" in await ask(there, "api/demo", {})
+        closing.set()
+        await lab
+        with pytest.raises(aiohttp.ClientError):
+            await ask(there, "api/state")
+
+
+async def test_a_lab_with_a_token_offers_no_demo(tmp_path):
+    address, closing = asyncio.get_running_loop().create_future(), asyncio.Event()
+    lab = asyncio.create_task(cli.serve(tmp_path, "127.0.0.1", 0, "a-token-of-its-own", (), False, address.set_result, closing))
+    signed = {"Authorization": "Bearer a-token-of-its-own"}
+    async with aiohttp.ClientSession(headers=signed) as http, http.get(f"{await address}api/state") as r:
+        assert (await r.json())["demo"]["offer"] is False
+    closing.set()
+    await lab
 
 
 def test_nothing_is_open_where_nothing_answers():

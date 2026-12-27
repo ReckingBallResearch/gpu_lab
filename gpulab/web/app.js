@@ -73,8 +73,8 @@ const Machines = (() => {
     const m = state.machines.find((x) => x.id === editing);
     if (editing) { root.replaceChildren(form(m)); if (force) root.querySelector("input").focus(); return; }
     const add = key("Add a machine", () => { editing = "new"; draw(true); }, { class: `key ${state.machines.length ? "dark" : "go large"}` });
-    root.replaceChildren(...(state.machines.length ? [el("div", null, state.machines.map(machine)), el("div", null, add)]
-      : [el("p", { class: "answer" }, "Add the machine your models run on: this one, or another you can reach over SSH. To look around first with pretend machines, stop the lab and run gpulab demo."), el("div", null, add)]));
+    root.replaceChildren(...(state.machines.length ? [el("div", null, state.machines.map(machine)), el("div", { class: "keys" }, add)]
+      : [el("p", { class: "answer" }, "Add the machine your models run on: this one, or another you can reach over SSH."), el("div", { class: "keys" }, add, state.demo.offer ? key("Look around with pretend machines", (e) => attempt(e.target, async () => { location.href = (await api("/api/demo", {})).url; })) : null)]));
   }
   return {
     id: "machines", name: "Machines", fault: (s) => s.machines.some((m) => m.now.ok === false),
@@ -127,6 +127,7 @@ function tell() { for (const p of Object.values(parts)) { const said = lost ? "T
 
 function heard(next) {
   const was = state; state = lab.state = next; lost = false;
+  if (!was && next.demo.back) document.querySelector("#top span").replaceChildren("Demo, invented numbers", key("Leave the demo", () => { location.href = next.demo.back; }));
   if (!was) { build(); Results.refresh().then(tell); show(holder(open) ? open : state.machines.length ? "standardize" : "machines"); }
   else { for (const p of Object.values(parts)) if (p.layer.id === open) p.layer.update(state); if (was.busy && !state.busy) Results.refresh().then(tell); }
   tell();

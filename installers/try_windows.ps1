@@ -31,7 +31,16 @@ curl.exe --silent --show-error --fail --retry 40 --retry-delay 1 --retry-connref
 Check 'the lab answers' ($LASTEXITCODE -eq 0)
 $tools = curl.exe --silent --show-error -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8710/api/mcp/practice/look
 Check 'its practice shop starts' ("$tools" -like '*find_products*')
-Start-Sleep 5; Picture 'open.png'
+function Middle { # how light the middle of the screen is: the window is dark until its page is drawn
+    $dot = New-Object System.Drawing.Bitmap 1, 1
+    $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    [System.Drawing.Graphics]::FromImage($dot).CopyFromScreen($all.Width / 2, $all.Height / 2, 0, 0, $dot.Size)
+    $dot.GetPixel(0, 0).GetBrightness()
+}
+foreach ($try in 1..60) { if ((Middle) -gt 0.7) { break }; Start-Sleep 1 }
+"its page took $try s more to show"
+Check 'its page shows' ((Middle) -gt 0.7)
+Picture 'open.png'
 $open = Get-Process 'GPU Lab'
 Check "it runs under its own name ($($open.MainWindowTitle))" ($open.MainWindowTitle -eq 'GPU Lab' -and $open.Path -like "$app*")
 

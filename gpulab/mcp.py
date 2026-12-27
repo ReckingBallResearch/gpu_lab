@@ -667,21 +667,22 @@ async def _take(link: Link, step: dict, folder: Path | None) -> None:
 async def hands(servers: list[dict], session: aiohttp.ClientSession, folder: Path | None):
     """The tools of every server given, each freshly started, all stopped again at the end."""
     made = Hands()
-    async with contextlib.AsyncExitStack() as stack:
-        for server in servers:
-            if folder and not server["url"]:
-                folder.mkdir(parents=True, exist_ok=True)
-            link = await stack.enter_async_context(connect(server, session, folder if not server["url"] else None))
-            made.take(link, server["on"])
-            if server.get("before"):
-                try:
-                    await _take(link, server["before"], folder)
-                except McpError as err:
-                    raise McpError(f"{server['name']} isn't ready: {err}") from None
-            if server.get("after"):
-                made.last.append((link, server["after"], folder))
-        try:
+    try:
+        async with contextlib.AsyncExitStack() as stack:
+            for server in servers:
+                if folder and not server["url"]:
+                    folder.mkdir(parents=True, exist_ok=True)
+                link = await stack.enter_async_context(connect(server, session, folder if not server["url"] else None))
+                made.take(link, server["on"])
+                if server.get("before"):
+                    try:
+                        await _take(link, server["before"], folder)
+                    except McpError as err:
+                        raise McpError(f"{server['name']} isn't ready: {err}") from None
+                if server.get("after"):
+                    made.last.append((link, server["after"], folder))
             yield made
-        finally:
-            if folder and folder.is_dir() and not any(folder.iterdir()):
+    finally:  # only now has everything working in it stopped, which Windows insists on
+        if folder:
+            with contextlib.suppress(OSError):  # it has something in it, or was never made
                 folder.rmdir()

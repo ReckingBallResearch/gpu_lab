@@ -7,6 +7,7 @@ import re
 import stat
 import sys
 from importlib.resources import files
+from pathlib import Path
 
 import pytest
 from aiohttp import web
@@ -216,6 +217,31 @@ async def test_the_model_gets_only_what_s_switched_on_and_hears_what_goes_wrong(
     async with mcp.hands([mcp.PRACTICE], session, tmp_path / "empty"):
         assert (tmp_path / "empty").is_dir()
     assert not (tmp_path / "empty").exists()
+
+
+async def test_an_empty_folder_goes_once_nothing_is_working_in_it(session, tmp_path, monkeypatch):
+    """Windows won't remove a folder a program is running in, so this says no the same way everywhere."""
+    running, start, end, remove = set(), mcp.Command._run, mcp.Command._end, Path.rmdir
+
+    async def started(self):
+        await start(self)
+        running.add(self)
+
+    async def ended(self):
+        await end(self)
+        running.discard(self)
+
+    def removed(self):
+        if running or self.name == "held":
+            raise PermissionError(32, "The process cannot access the file because it is being used by another process")
+        remove(self)
+    for name, now in (("_run", started), ("_end", ended)):
+        monkeypatch.setattr(mcp.Command, name, now)
+    monkeypatch.setattr(Path, "rmdir", removed)
+    for name, left in (("side", False), ("held", True)):  # one that something else still holds is left, and is no trouble
+        async with mcp.hands([mcp.PRACTICE], session, tmp_path / name) as hands:
+            assert running and "Grit" in await hands.call("find_products", "{}")
+        assert (tmp_path / name).exists() is left
 
 
 # ---------- in a match ----------

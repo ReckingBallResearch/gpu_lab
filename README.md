@@ -16,7 +16,8 @@ figures won't tell you where that balance falls on *your* card, with *your* cont
   They write, reason, build web pages you can run, pass coding tests, build in Blender, and work with real tools over
   [MCP](https://modelcontextprotocol.io). You judge the answers, blind if you like, and play them back at true speed.
 
-It's an app with a window of its own. It runs on your computer, sends nothing anywhere, and works with
+It's an app with a window of its own. It runs on your computer, sends nothing anywhere unless you set up
+a [results hub](#one-place-for-every-labs-results) of your own, and works with
 [Basalt](https://github.com/jesdga95/basalt) or any server with OpenAI's chat API (llama.cpp, vLLM and others).
 
 Made by Recking Ball Research. This is an early version: see [what it can't do yet](docs/roadmap.md).
@@ -99,6 +100,13 @@ sign-in you already have, so `ssh user@that-machine` must work without asking fo
 - **Which file is each model?** Servers give a name, not a file, and the same name can mean different builds on two
   machines. Say which file it is, or point the lab at Basalt's config file, and What fits and Results can tell them apart.
 - **Or read the key from a file** is better than typing the key: it's read when needed and never saved.
+
+### One place for every lab's results
+
+With the lab on more than one computer, each keeps its own runs. Under **Machines**, **Results hub** also sends them to one place on
+your network: give its address and key, and tick the machines whose runs should go. Each finished run follows by itself, the
+earlier ones too. While the hub is off, they wait. The hub is a server of your own: [what it's sent](docs/api.md#results-hub) is
+written down, so you can make one.
 
 ## Standardize: what each test tells you
 

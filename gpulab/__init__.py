@@ -1,3 +1,3 @@
 """GPU Lab: find out which build of a language model is best on the graphics card you own."""
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"

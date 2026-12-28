@@ -19,7 +19,9 @@ UPGRADES = ("""CREATE TABLE runs (id INTEGER PRIMARY KEY, at REAL NOT NULL, mach
                origin TEXT NOT NULL DEFAULT '', data TEXT NOT NULL)""",
             """CREATE TABLE saved (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, at REAL NOT NULL, data TEXT NOT NULL)""",
             """CREATE TABLE matches (id INTEGER PRIMARY KEY, at REAL NOT NULL, status TEXT NOT NULL, simulated INTEGER NOT NULL,
-               data TEXT NOT NULL)""")
+               data TEXT NOT NULL)""",
+            """CREATE TABLE sent (run INTEGER NOT NULL, hub TEXT NOT NULL, at REAL NOT NULL, problem TEXT NOT NULL,
+               PRIMARY KEY (run, hub))""")
 """To change what's saved, add a step at the end; never edit one that has run on someone's computer."""
 COLUMNS = ("id", "at", "machine", "model", "file", "status", "simulated", "note", "origin")
 
@@ -77,6 +79,24 @@ class Store:
     def delete(self, id: int) -> None:
         with self.db:
             self.db.execute("DELETE FROM runs WHERE id = ?", (id,))
+            self.db.execute("DELETE FROM sent WHERE run = ?", (id,))  # its number can be another run's next
+
+    # ---------- what a results hub has had (hub.py) ----------
+    def unsent(self, hub: str, machines: list[str]) -> list[int]:
+        """The finished runs of these machines that this hub hasn't had, oldest first."""
+        marks = ",".join("?" * len(machines))
+        return [r[0] for r in self.db.execute(
+            f"SELECT id FROM runs WHERE status = 'done' AND simulated = 0 AND origin = '' AND machine IN ({marks}) "  # nosec B608
+            "AND id NOT IN (SELECT run FROM sent WHERE hub = ?) ORDER BY at, id", (*machines, hub))]
+
+    def mark_sent(self, run: int, hub: str, problem: str = "") -> None:
+        """This hub has it, or won't take it and said why."""
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO sent VALUES (?,?,?,?)", (run, hub, time.time(), problem[:300]))
+
+    def sent(self, hub: str) -> dict:
+        row = self.db.execute("SELECT COUNT(*), COALESCE(SUM(problem != ''), 0) FROM sent WHERE hub = ?", (hub,)).fetchone()
+        return {"sent": row[0] - row[1], "refused": row[1]}
 
     # ---------- what's kept to use again: custom tests, ladders, voices ----------
     def keep(self, kind: str, name: str, data: dict, id: int | None = None) -> int:

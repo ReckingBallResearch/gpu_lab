@@ -11,7 +11,7 @@ running. Send and receive JSON. An error is `{"error": "what went wrong, in word
 
 | Request | Answer |
 | --- | --- |
-| `GET /api/state` | `machines` (each with `now`: its models, cards and whether it answers), `job`, `busy`, `fetching` (benchmarks on their way: how many of how many), the `tests` there are, and `demo`: whether one can be opened from here (`offer`), and in one, the address of the lab to go `back` to |
+| `GET /api/state` | `machines` (each with `now`: its models, cards and whether it answers), `job`, `busy`, `fetching` (benchmarks on their way: how many of how many), the `tests` there are, `hub` (below), and `demo`: whether one can be opened from here (`offer`), and in one, the address of the lab to go `back` to |
 | `POST /api/demo` | Opens the demo, a lab of its own beside this one with pretend machines and invented numbers, and gives its `url`. Not with a token, or on a lab open to the network |
 | `GET /api/events` | The same, as server-sent events, whenever it changes |
 
@@ -24,6 +24,29 @@ running. Send and receive JSON. An error is `{"error": "what went wrong, in word
 | `POST /api/machines/{id}/check` | Looks at it again now |
 | `POST /api/machines/{id}/packs` | Reads the model files in its folder, for Fit |
 | `POST /api/machines/{id}/load`, `/unload` | `{"model": "name"}`. Only with `may_load`, and not while it's being tested |
+
+## Results hub
+
+A server of your own that keeps the runs of every lab on your network. `hub` in the state is its `url`, `has_key`, the `machines`
+whose runs go to it, how many are `waiting`, `sent` and `refused`, and the `problem` when it isn't taking them.
+
+| Request | Does |
+| --- | --- |
+| `POST /api/hub` | `{"url": "http://192.168.1.20:8700", "key": "...", "machines": ["da812e79"]}`: sets it, and tries it right away. Without a path in the address, runs go to `/api/results`. A `key` left out stays as it was, unless the address is another server's. An empty `url` switches it off |
+
+To write a hub, take a `POST` with `Authorization: Bearer <key>` and this, and answer 200 once it's kept:
+
+```json
+{
+  "format": "gpulab-results/1",
+  "from": "9f2c61d0a4b87e35",
+  "runs": [{"id": "12-1766900000000", "machine": "Bench box", "headlines": {}, "run": {"format": "gpulab-run/1"}}]
+}
+```
+
+`run` is what a `json` export holds, and `headlines` each test's figures in a line. `from` is the lab's own, so `from` and `id`
+together name a run for good. `runs` is empty when the lab only wants to know whether you answer. 400, 413, 415 and 422 mean a
+run you'll never take; after anything else it's sent again a minute later.
 
 ## Fit
 

@@ -25,6 +25,7 @@ from . import __version__, checks, compare, custom, fit, mcp, starters, sydeby, 
 from .benchmarks import Benchmarks
 from .config import ConfigError, Machines, public
 from .engine import EngineError
+from .hub import Hub
 from .machines import Machine, MachineError
 from .packs import Pack, PackError, from_hugging_face
 from .runner import Runner
@@ -53,6 +54,7 @@ class Lab:
         self.benchmarks = Benchmarks(folder / "benchmarks")
         self.servers = mcp.Servers(folder)
         self.runner = Runner(self.store, self.machine, self.tell, self.benchmarks, self.servers)
+        self.hub = Hub(folder, self.store)
         self.listeners: set[asyncio.Event] = set()
         self.local: dict[str, tuple[list[Pack], list[str]]] = {}
         self._tasks: list[asyncio.Task] = []
@@ -63,7 +65,7 @@ class Lab:
                                              headers={"User-Agent": f"gpulab/{__version__}"})
         for config in self.machines_file.items.values():
             self.machines[config["id"]] = Machine(config, self.session)
-        self._tasks.append(asyncio.create_task(self._watch()))
+        self._tasks += [asyncio.create_task(self._watch()), asyncio.create_task(self._send())]
 
     async def stop(self, app: web.Application) -> None:
         for event in self.listeners:
@@ -82,6 +84,13 @@ class Lab:
             self.tell()
             await asyncio.sleep(LOOK_EVERY)
 
+    async def _send(self) -> None:
+        """Finished runs on their way to the results hub, if there is one."""
+        while True:
+            if await self.hub.send(self.session, self.machines_file.items):
+                self.tell()
+            await asyncio.sleep(LOOK_EVERY)
+
     def tell(self) -> None:
         for event in self.listeners:
             event.set()
@@ -95,7 +104,7 @@ class Lab:
     def state(self) -> dict:
         return {"version": __version__, "machines": [{**public(m.config), "now": m.state} for m in self.machines.values()],
                 "job": self.runner.job, "busy": self.runner.busy, "fetching": self.benchmarks.fetching,
-                "demo": {"offer": bool(self.demo), "back": self.back},
+                "hub": self.hub.public(self.machines_file.items), "demo": {"offer": bool(self.demo), "back": self.back},
                 "tests": [{"id": k, "name": m.NAME, "what": m.WHAT} for k, m in registry().items()]}
 
     def packs(self, card: float, context: int, kv: str) -> dict:
@@ -309,6 +318,15 @@ def build(lab: Lab) -> web.Application:
         now = await machine.look(afresh=do == "check")
         lab.tell()
         return web.json_response(now)
+
+    # ---------- the results hub ----------
+    @routes.post("/api/hub")
+    async def set_hub(request: web.Request) -> web.Response:
+        """Set it, and try it right away: `problem` says what went wrong."""
+        lab.hub.put(await body(request))
+        await lab.hub.send(lab.session, lab.machines_file.items, check=True)
+        lab.tell()
+        return web.json_response(lab.hub.public(lab.machines_file.items))
 
     # ---------- packs ----------
     @routes.get("/api/packs")

@@ -12,7 +12,7 @@ let state = null, lost = false, open = location.hash.slice(1) || "";
 
 // ---------- Machines ----------
 const Machines = (() => {
-  let root, editing = null, drawn = "";  // editing: a machine's id, "new", or null
+  let root, editing = null, drawn = "";  // editing: a machine's id, "new", "hub", or null
   const lamp = (s) => ({ loaded: "on", loading: "busy", failed: "bad" }[s] || (s == null ? "on" : ""));
   const words = { loaded: "Loaded", loading: "Loading", unloaded: "On disk", failed: "Didn’t load", starting: "Being checked" };
 
@@ -65,15 +65,34 @@ const Machines = (() => {
         el("div", { class: "field" }, el("label", { for: "f-cards" }, "Its cards"), card, el("small", null, "Only if the lab can’t see them: name and GB, with commas between.")))),
       el("div", { class: "keys" }, el("button", { class: "key go" }, m ? "Save" : "Add machine"), key("Cancel", () => { editing = null; draw(true); }), m ? key("Remove", async (e) => { if (!await ask(`Remove ${m.name}? Its results stay.`, "Remove machine")) return; if (await attempt(e.target, () => api(`/api/machines/${m.id}`, undefined, "DELETE"), "Removed")) { editing = null; draw(true); } }, { style: { "margin-left": "auto" } }) : null));
   }
+  // The results hub (hub.py): one place on the owner's network where every lab's runs are kept together.
+  const real = () => state.machines.filter((m) => !m.simulated), sends = (h) => real().filter((m) => h.machines.includes(m.id)).map((m) => m.name);
+  function hub(h) {
+    const from = sends(h), counts = [`${many(h.sent, "run")} sent`, h.waiting ? `${h.waiting} waiting` : "", h.refused ? `${h.refused} it wouldn’t take` : ""].filter(Boolean).join(", ");
+    return drop("hub", "Results hub", !h.url ? "Off" : h.problem ? el("span", { class: "tag" }, "Not sending") : from.length ? counts : "No machine picked", [
+      h.problem ? el("p", { class: "fault-note" }, `${h.problem}. Runs wait here and go when it takes them.`) : null,
+      el("p", null, !h.url ? "Keep the results of every lab on your network in one place of your own. Runs stay here too, and nothing is sent until you set it up." : from.length ? `Finished runs on ${list(from)} go to ${h.url}. ${counts}.` : `${h.url} is set, but no machine’s runs go there yet.`),
+      el("div", { class: "keys" }, key(h.url ? "Change" : "Set up", () => { editing = "hub"; draw(true); }))], false, true);
+  }
+  function hubForm(h) {
+    const url = el("input", { id: "h-url", value: h.url, required: true, autocomplete: "off", spellcheck: "false", placeholder: "http://192.168.1.20:8700" }), secret = el("input", { id: "h-key", type: "password", autocomplete: "new-password" });
+    const ticks = real().map((m) => [m, el("input", { type: "checkbox", checked: h.machines.includes(m.id) })]);
+    const save = async (button, body, said) => { const got = await attempt(button, () => api("/api/hub", body)); if (got) { state.hub = got; editing = null; toast(got.problem || said, !!got.problem); draw(true); } };
+    const send = (e) => { e.preventDefault(); const body = { url: url.value, machines: ticks.filter(([, t]) => t.checked).map(([m]) => m.id) }; if (secret.value) body.key = secret.value; save(e.submitter, body, "The hub is answering"); };
+    return el("form", { class: "form", on: { submit: send } }, el("h2", null, "Results hub"),
+      el("div", { class: "grid2" }, el("div", { class: "field" }, el("label", { for: "h-url" }, "Its address"), url, el("small", null, "A server of your own that keeps runs.")), el("div", { class: "field" }, el("label", { for: "h-key" }, "Its key"), secret, el("small", null, h.has_key ? "One is saved. Type to replace it." : "If it asks for one. Kept on this computer only."))),
+      el("fieldset", { class: "field" }, el("legend", null, "Whose runs go there"), ticks.length ? ticks.map(([m, t]) => el("label", { class: "tick" }, t, el("b", null, m.name))) : el("small", null, "Add a machine first."), el("small", null, "Every finished run, the earlier ones too, with the machine’s name. Not your notes, or prompts of your own.")),
+      el("div", { class: "keys" }, el("button", { class: "key go" }, "Save"), key("Cancel", () => { editing = null; draw(true); }), h.url ? key("Stop sending", (e) => save(e.target, { url: "", key: "" }, "Off. What was sent stays there"), { style: { "margin-left": "auto" } }) : null));
+  }
   function draw(force) {
     if (!root || (editing && !force)) return;  // never redrawn under someone typing
-    const shape = JSON.stringify([state.machines, state.busy]);
+    const shape = JSON.stringify([state.machines, state.busy, state.hub]);
     if (!force && (shape === drawn || !getSelection().isCollapsed)) return;
     drawn = shape;
     const m = state.machines.find((x) => x.id === editing);
-    if (editing) { root.replaceChildren(form(m)); if (force) root.querySelector("input").focus(); return; }
+    if (editing) { root.replaceChildren(editing === "hub" ? hubForm(state.hub) : form(m)); if (force) root.querySelector("input").focus(); return; }
     const add = key("Add a machine", () => { editing = "new"; draw(true); }, { class: `key ${state.machines.length ? "dark" : "go large"}` });
-    root.replaceChildren(...(state.machines.length ? [el("div", null, state.machines.map(machine)), el("div", { class: "keys" }, add)]
+    root.replaceChildren(...(state.machines.length ? [el("div", null, state.machines.map(machine), real().length || state.hub.url ? hub(state.hub) : null), el("div", { class: "keys" }, add)]
       : [el("p", { class: "answer" }, "Add the machine your models run on: this one, or another you can reach over SSH."), el("div", { class: "keys" }, add, state.demo.offer ? key("Look around with pretend machines", (e) => attempt(e.target, async () => { location.href = (await api("/api/demo", {})).url; })) : null)]));
   }
   return {

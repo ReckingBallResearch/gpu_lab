@@ -1,5 +1,6 @@
 """Where the lab keeps its things: ~/.gpulab (or $GPULAB_HOME). machines.json holds the machines, readable by its owner
-only, since it can hold a key; lab.db holds the runs. Nothing is sent anywhere."""
+only, since it can hold a key, and so is hub.json, the results hub if there is one (hub.py); lab.db holds the runs.
+Nothing is sent anywhere but to that hub."""
 
 from __future__ import annotations
 

@@ -11,7 +11,8 @@ different card sizes (STQ `.basalt` files). Python 3.11+, aiohttp, SQLite, plain
   one module each with `NAME`, `WHAT`, `plan` and `run`. `runner.py` runs them; `compare.py` judges them; `store.py` keeps
   them. `benchmarks.py` fetches published tests; `checks.py` marks an answer (data only: never a pattern, never code);
   `custom.py` is a prompt somebody writes; `voices.py` is an assistant to be played, whose tools are never run; `sydeby.py`
-  is a match between two models. `mcp.py` speaks to MCP servers (written from the 2026-07-28 specification, with the older
+  is a match between two models. `hub.py` sends finished runs to the owner's own results hub, if they set one (`docs/api.md`,
+  "Results hub", is what a hub is written from: a change there breaks hubs). `mcp.py` speaks to MCP servers (written from the 2026-07-28 specification, with the older
   handshake behind it), `practice.py` is the lab's own one, a made-up shop, and `starters.py` has others' to add with a click,
   each tried here and held to an exact version. `server.py` is the API (`docs/api.md`, keep it in step), `cli.py` the
   commands, `window.py` the app's window.
@@ -24,7 +25,8 @@ different card sizes (STQ `.basalt` files). Python 3.11+, aiohttp, SQLite, plain
   clears work that isn't the lab's. The browser's rules (`data/browser.json`) keep it off this computer's own pages, or it could
   read a blind match. A ladder from a file can't bring a server, and with a token nobody can add a command.
 - `web/replay.js` and `ui.js` also run inside a saved match, alone and offline: they may import nothing else. A saved match,
-  an exported run or a log never has a voice's instructions, a machine's name, or what an MCP tool was sent or said in it.
+  an exported run or a log never has a voice's instructions, a machine's name, or what an MCP tool was sent or said in it. Only a
+  run on its way to the results hub has its machine's name, beside what `shared` leaves in.
 - A new built-in prompt needs an answer that passes its checks in `data/samples.json`, worked out and not guessed.
 - An exam question's wording or seed can't change without making old runs incomparable: change the seed when you do.
 - `installers/` makes the Windows setup program and the Mac disk images, whole, with a Python inside. GitHub makes them on each
